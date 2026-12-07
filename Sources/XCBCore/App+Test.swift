@@ -52,6 +52,7 @@ extension App {
 
         if !reusesResults {
             try requireXcbeautify()
+            try requireConnectedDevice()
         }
 
         guard coverage else {

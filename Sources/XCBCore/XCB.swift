@@ -178,6 +178,39 @@ final class App {
 
     // MARK: - Shared helpers
 
+    /// Connected physical iOS devices, or nil when devicectl fails or its output can't be read.
+    func connectedDevices() -> [Parsers.Device]? {
+        let jsonPath = NSTemporaryDirectory() + "xcb-devices-\(ProcessInfo.processInfo.processIdentifier).json"
+        defer { try? FileManager.default.removeItem(atPath: jsonPath) }
+        let result = Shell.capture(["xcrun", "devicectl", "list", "devices", "--json-output", jsonPath])
+        guard result.status == 0, let data = FileManager.default.contents(atPath: jsonPath) else { return nil }
+        return try? Parsers.devices(inDevicectlJSON: data)
+    }
+
+    /// Fails fast when the selected device is not connected, instead of after xcodebuild
+    /// resolves the package graph and reports only "Unable to find a device matching…".
+    /// If devicectl itself fails, warns and lets xcodebuild try.
+    func requireConnectedDevice() throws {
+        guard options.destinationType == "device" else { return }
+        echo("\(blue)Checking device...\(reset)")
+        guard let devices = connectedDevices() else {
+            echo("\(yellow)⚠ Could not list devices with devicectl; skipping the connection check\(reset)")
+            return
+        }
+        if devices.contains(where: { $0.matches(options.deviceID) }) { return }
+
+        echo("\(red)Error: \(options.deviceName.or(options.deviceID)) is not connected\(reset)")
+        echo("\(yellow)Tip: Unlock it, connect via USB or the same network, and accept \"Trust This Computer\"\(reset)")
+        if devices.isEmpty {
+            echo("\(yellow)No iOS devices are connected\(reset)")
+        } else {
+            echo("\(yellow)Connected devices (switch with 'xcb select device'):\(reset)")
+            devices.forEach { echo("\(yellow)  \($0.name) — \($0.model) (iOS \($0.os))\(reset)") }
+        }
+        playSound(1)
+        throw ExitCode(1)
+    }
+
     func requireXcbeautify() throws {
         if Shell.which("xcbeautify") == nil {
             echo("\(red)Error: xcbeautify is not installed\(reset)")

@@ -172,13 +172,11 @@ extension App {
 
     func selectDevice() throws {
         echo("\(blue)Fetching available devices...\(reset)")
-
-        let jsonPath = NSTemporaryDirectory() + "xcb-devices-\(ProcessInfo.processInfo.processIdentifier).json"
-        defer { try? FileManager.default.removeItem(atPath: jsonPath) }
-        Shell.capture(["xcrun", "devicectl", "list", "devices", "--json-output", jsonPath])
-
-        let data = FileManager.default.contents(atPath: jsonPath) ?? Data()
-        let devices = (try? Parsers.devices(inDevicectlJSON: data)) ?? []
+        guard let devices = connectedDevices() else {
+            echo("\(red)Error: Could not list devices with 'xcrun devicectl'\(reset)")
+            echo("\(yellow)Tip: devicectl needs Xcode 15 or later; check 'xcode-select -p'\(reset)")
+            throw ExitCode(1)
+        }
 
         if devices.isEmpty {
             echo("\(red)Error: No connected iOS devices found\(reset)")
