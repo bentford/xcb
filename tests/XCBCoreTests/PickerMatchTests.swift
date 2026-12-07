@@ -118,6 +118,26 @@ import Testing
     }
 }
 
+@Suite struct DistinctLabelsTests {
+    @Test func leavesUniqueLabelsAlone() {
+        #expect(PickerMatch.distinct(["A", "B"], ids: ["1111", "2222"]) == ["A", "B"])
+    }
+
+    @Test func addsTheLastFourCharactersOfTheIDToDuplicates() {
+        let labels = PickerMatch.distinct(["QA", "Other", "QA"], ids: ["0000-AAAA", "0000-BBBB", "0000-CCCC"])
+        #expect(labels == ["QA [AAAA]", "Other", "QA [CCCC]"])
+    }
+
+    @Test func lengthensTheSuffixUntilUnique() {
+        let labels = PickerMatch.distinct(["QA", "QA"], ids: ["1-ABCD", "2-ABCD"])
+        #expect(labels == ["QA [1-ABCD]", "QA [2-ABCD]"])
+    }
+
+    @Test func handlesShortIDs() {
+        #expect(PickerMatch.distinct(["QA", "QA"], ids: ["1", "2"]) == ["QA [1]", "QA [2]"])
+    }
+}
+
 @Suite struct InteractivePickerStateTests {
     let labels = ["iPhone 17 Pro", "iPhone 17", "iPad Air", "iPhone 16"]
 

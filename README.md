@@ -231,10 +231,13 @@ xcb select workspace              # Pick from .xcworkspace files in the current 
 xcb select scheme                 # Pick from available schemes
 xcb select scheme --filter Auth   # Filter the scheme list
 xcb select simulator              # Pick an iOS simulator (iPhone or iPad)
+xcb select device                 # Pick a connected iOS device
 xcb select subsystem              # Set the log subsystem (blank uses the app's bundle ID)
 ```
 
 `select simulator` lists simulators newest iOS version first, then by name. Type a list number or part of a name or iOS version (`17 pro`, `ipad`, `26.2`) to filter the list. Use ↑/↓ to move and Enter to pick, or Esc to cancel. When input is piped, each line picks a number or a single match, and narrows the list when several simulators match.
+
+`select device` works the same way, listing connected devices by name. Type part of a device name, model, or iOS version to filter.
 
 ### `.xcbrc`
 

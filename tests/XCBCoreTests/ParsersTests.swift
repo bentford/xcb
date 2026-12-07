@@ -105,6 +105,13 @@ import Testing
         #expect(sorted.map(\.name) == ["iPhone 9", "iphone 10", "iPhone 17"])
     }
 
+    @Test func breaksSimulatorTiesByID() {
+        let a = Parsers.Simulator(name: "iPhone 17", id: "AAAA", os: "26.2")
+        let b = Parsers.Simulator(name: "iPhone 17", id: "BBBB", os: "26.2")
+        #expect(Parsers.sorted([b, a]) == [a, b])
+        #expect(Parsers.sorted([a, b]) == [a, b])
+    }
+
     @Test func versionComparison() {
         #expect(Parsers.compareVersions("18.0", "18") == .orderedSame)
         #expect(Parsers.compareVersions("18.10", "18.2") == .orderedDescending)
@@ -192,6 +199,32 @@ import Testing
             Parsers.Device(name: "Ben's iPhone", id: "UDID-1", model: "iPhone 16 Pro", os: "26.0", coreDeviceID: "CORE-1"),
             Parsers.Device(name: "Old iPad", id: "UDID-2", model: "iPad16,3", os: "18.1"),
         ])
+    }
+
+    @Test func sortsDevicesByNameThenNewestOS() {
+        func device(_ name: String, _ os: String) -> Parsers.Device {
+            Parsers.Device(name: name, id: "\(name)-\(os)", model: "", os: os)
+        }
+        let sorted = Parsers.sorted([
+            device("Test iPhone 10", "18.1"),
+            device("iPad", "17.5"),
+            device("Test iPhone 9", "26.0"),
+            device("iPad", "26.0"),
+        ])
+        #expect(sorted.map { "\($0.name) \($0.os)" } == [
+            "iPad 26.0",
+            "iPad 17.5",
+            "Test iPhone 9 26.0",
+            "Test iPhone 10 18.1",
+        ])
+    }
+
+    @Test func breaksDeviceTiesByModelThenID() {
+        let a = Parsers.Device(name: "QA", id: "B", model: "iPhone 15", os: "26.1")
+        let b = Parsers.Device(name: "QA", id: "A", model: "iPhone 16", os: "26.1")
+        let c = Parsers.Device(name: "QA", id: "C", model: "iPhone 16", os: "26.1")
+        #expect(Parsers.sorted([c, b, a]) == [a, b, c])
+        #expect(Parsers.sorted([a, c, b]) == [a, b, c])
     }
 
     @Test func matchesByUDIDOrCoreDeviceIDIgnoringCase() {

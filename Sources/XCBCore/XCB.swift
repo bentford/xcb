@@ -205,7 +205,7 @@ final class App {
             echo("\(yellow)No iOS devices are connected\(reset)")
         } else {
             echo("\(yellow)Connected devices (switch with 'xcb select device'):\(reset)")
-            devices.forEach { echo("\(yellow)  \($0.name) — \($0.model) (iOS \($0.os))\(reset)") }
+            Parsers.sorted(devices).forEach { echo("\(yellow)  \($0.name) — \($0.model) (iOS \($0.os))\(reset)") }
         }
         playSound(1)
         throw ExitCode(1)
