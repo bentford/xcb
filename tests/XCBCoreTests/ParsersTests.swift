@@ -71,6 +71,47 @@ import Testing
     }
 }
 
+@Suite struct SimulatorSortingTests {
+    typealias Simulator = Parsers.Simulator
+
+    private func sim(_ name: String, _ os: String) -> Simulator {
+        Simulator(name: name, id: "\(name)-\(os)", os: os)
+    }
+
+    @Test func sortsNewestOSFirstThenByName() {
+        let sorted = Parsers.sorted([
+            sim("iPhone 16", "18.0"),
+            sim("iPhone 17 Pro", "26.2"),
+            sim("iPad Air", "26.2"),
+            sim("iPhone 15", "17.5"),
+            sim("iPhone 17", "26.2"),
+        ])
+        #expect(sorted.map { "\($0.name) \($0.os)" } == [
+            "iPad Air 26.2",
+            "iPhone 17 26.2",
+            "iPhone 17 Pro 26.2",
+            "iPhone 16 18.0",
+            "iPhone 15 17.5",
+        ])
+    }
+
+    @Test func comparesVersionsNumerically() {
+        let sorted = Parsers.sorted([sim("A", "18.2"), sim("B", "18.10"), sim("C", "9.3"), sim("D", "18")])
+        #expect(sorted.map(\.os) == ["18.10", "18.2", "18", "9.3"])
+    }
+
+    @Test func sortsNamesInNaturalOrder() {
+        let sorted = Parsers.sorted([sim("iPhone 17", "26.0"), sim("iPhone 9", "26.0"), sim("iphone 10", "26.0")])
+        #expect(sorted.map(\.name) == ["iPhone 9", "iphone 10", "iPhone 17"])
+    }
+
+    @Test func versionComparison() {
+        #expect(Parsers.compareVersions("18.0", "18") == .orderedSame)
+        #expect(Parsers.compareVersions("18.10", "18.2") == .orderedDescending)
+        #expect(Parsers.compareVersions("17.5", "18.0") == .orderedAscending)
+    }
+}
+
 @Suite struct BuildSettingsParsingTests {
     @Test func picksAppWhenFrameworkTargetAppearsFirst() throws {
         let app = try #require(Parsers.appProduct(inBuildSettings: """

@@ -7,6 +7,7 @@ let yellow = "\u{1B}[1;33m"
 let blue = "\u{1B}[0;34m"
 let cyan = "\u{1B}[0;36m"
 let bold = "\u{1B}[1m"
+let dim = "\u{1B}[2m"
 let reset = "\u{1B}[0m"
 
 /// Bold horizontal rule used to frame reports and summaries.
