@@ -8,6 +8,13 @@ All notable changes to xcb are documented here. Versions follow [Semantic Versio
 
 - `select simulator` lists simulators newest iOS version first, then by name, instead of in `simctl`'s order ([#29](https://github.com/bentford/xcb/issues/29)).
 - `select simulator` filters as you type ([#29](https://github.com/bentford/xcb/issues/29)). Type a list number or part of a name or iOS version, such as `17 pro` or `26.2`. The best match is highlighted. Use ↑/↓ to move, Enter to pick, and Esc to cancel. With piped input, each line picks a number or a single match, and narrows the list when several simulators match.
+- `select device` filters as you type, like `select simulator` ([#32](https://github.com/bentford/xcb/issues/32)). Type a list number or part of a name, model, or iOS version. Devices are listed by name, and the current device is marked even when `.xcbrc` stores its CoreDevice identifier.
+- `select simulator` and `select device` add the end of the UDID, such as `[1A2B]`, to simulators or devices that would otherwise look identical, so you can tell them apart and pick one by typing it ([#32](https://github.com/bentford/xcb/issues/32)).
+- The list of connected devices shown when the selected device isn't connected is sorted the same way as `select device` ([#32](https://github.com/bentford/xcb/issues/32)).
+
+### Fixed
+
+- Cancelling the simulator or device pick in `select destination` (or `setup`) no longer switches the saved destination type ([#32](https://github.com/bentford/xcb/issues/32)).
 
 ## [0.3.3]
 

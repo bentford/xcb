@@ -68,12 +68,29 @@ enum Parsers {
     }
 
     /// Newest iOS version first, then by name in natural order ("iPhone 9" before "iPhone 17").
-    /// Versions compare numerically, so 18.10 sorts above 18.2.
+    /// Versions compare numerically, so 18.10 sorts above 18.2. Ties fall back to the ID,
+    /// so list numbers stay the same from run to run.
     static func sorted(_ simulators: [Simulator]) -> [Simulator] {
         simulators.sorted { a, b in
             let order = compareVersions(a.os, b.os)
             if order != .orderedSame { return order == .orderedDescending }
-            return a.name.localizedStandardCompare(b.name) == .orderedAscending
+            let name = a.name.localizedStandardCompare(b.name)
+            if name != .orderedSame { return name == .orderedAscending }
+            return a.id < b.id
+        }
+    }
+
+    /// By name in natural order, then newest iOS version first, then by model and ID,
+    /// so list numbers stay the same from run to run.
+    static func sorted(_ devices: [Device]) -> [Device] {
+        devices.sorted { a, b in
+            let name = a.name.localizedStandardCompare(b.name)
+            if name != .orderedSame { return name == .orderedAscending }
+            let os = compareVersions(a.os, b.os)
+            if os != .orderedSame { return os == .orderedDescending }
+            let model = a.model.localizedStandardCompare(b.model)
+            if model != .orderedSame { return model == .orderedAscending }
+            return a.id < b.id
         }
     }
 

@@ -3,6 +3,25 @@ import Foundation
 /// Matching for pickers that take either a list number or text.
 /// Numbers are 1-based and refer to the full list, so they don't change while filtering.
 enum PickerMatch {
+    /// Labels with a short ID suffix added where two or more are identical, such as
+    /// "iPhone 17 (iOS 26.2) [1A2B]", so each row can be told apart and matched by typing.
+    /// The suffix is the end of the ID, at least 4 characters and as long as needed to be unique.
+    static func distinct(_ labels: [String], ids: [String]) -> [String] {
+        precondition(labels.count == ids.count)
+        var result = labels
+        for indices in Dictionary(grouping: labels.indices, by: { labels[$0] }).values where indices.count > 1 {
+            let groupIDs = indices.map { ids[$0] }
+            let longest = groupIDs.map(\.count).max() ?? 0
+            let length = (min(4, longest)...max(longest, 1)).first { n in
+                Set(groupIDs.map { $0.suffix(n) }).count == groupIDs.count
+            } ?? longest
+            for index in indices {
+                result[index] += " [\(ids[index].suffix(length))]"
+            }
+        }
+        return result
+    }
+
     /// Indices of `labels` that match `query`, best first. Every word of the query must
     /// appear in the label, ignoring case. If the query is a valid list number, that item
     /// comes first. An empty query matches all.

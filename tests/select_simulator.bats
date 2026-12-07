@@ -65,7 +65,9 @@ STUB
     echo 'SIMULATOR_ID="44444444-4444-4444-4444-444444444444"' > .xcbrc
     run bash -c "printf '2\n' | '$XCB' select simulator"
     out="$(echo "$output" | strip_ansi)"
+    [ "$status" -eq 0 ]
     [[ "$out" == *'2) iPhone 17 (iOS 26.2) (current)'* ]]
+    grep -q 'SIMULATOR_ID="44444444-4444-4444-4444-444444444444"' .xcbrc
 }
 
 @test "select simulator exits 1 on end of input" {
@@ -112,4 +114,21 @@ many_simulators_stub() {
     run bash -c "printf '#17\n' | '$XCB' select simulator"
     [ "$status" -eq 0 ]
     grep -q 'SIMULATOR_NAME="iPad O"' .xcbrc
+}
+
+@test "select simulator tells identical simulators apart by the end of their UDID" {
+    printf '#!/bin/bash\nprintf -- "-- iOS 26.2 --\\n    iPhone 17 (BBBBBBBB-0000-0000-0000-00000000BBBB) (Shutdown)\\n    iPhone 17 (AAAAAAAA-0000-0000-0000-00000000AAAA) (Shutdown)\\n"\n' > "$BIN_DIR/xcrun"
+    run bash -c "printf 'bbbb\n' | '$XCB' select simulator"
+    out="$(echo "$output" | strip_ansi)"
+    [ "$status" -eq 0 ]
+    [[ "$out" == *$'1) iPhone 17 (iOS 26.2) [AAAA]\n  2) iPhone 17 (iOS 26.2) [BBBB]'* ]]
+    grep -q 'SIMULATOR_ID="BBBBBBBB-0000-0000-0000-00000000BBBB"' .xcbrc
+    grep -q 'SIMULATOR_NAME="iPhone 17"' .xcbrc
+}
+
+@test "select destination keeps the previous destination when the simulator pick is cancelled" {
+    echo 'DESTINATION_TYPE="device"' > .xcbrc
+    run bash -c "printf '1\nwatch\n' | '$XCB' select destination"
+    [ "$status" -eq 1 ]
+    grep -q 'DESTINATION_TYPE="device"' .xcbrc
 }

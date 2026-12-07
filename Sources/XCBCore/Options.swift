@@ -18,7 +18,7 @@ struct Options {
     var simulatorOS = ""      // iOS version for simulator (for display only)
     var scheme = ""
     var destinationType = ""  // "simulator" or "device"
-    var deviceID = ""         // CoreDevice identifier (UUID) for physical devices
+    var deviceID = ""         // Physical device UDID (select device) or CoreDevice ID; compare with Device.matches
     var deviceName = ""       // Human-readable device name (for display only)
     var subsystem = ""        // os_log subsystem for `log` (defaults to the app's bundle ID)
 

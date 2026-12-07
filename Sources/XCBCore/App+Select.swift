@@ -157,13 +157,9 @@ extension App {
         echo("  2) Device\(options.destinationType == "device" ? current : "")")
         echo()
 
-        let selected = try pick("Pick a destination", count: 2) == 0 ? "simulator" : "device"
-        try save("DESTINATION_TYPE", selected)
-        options.destinationType = selected
-        echo("\(green)Default destination set to: \(bold)\(selected)\(reset)")
-
-        // Chain to the appropriate device/simulator picker
-        if selected == "simulator" {
+        // The chained picker saves DESTINATION_TYPE along with its pick, so cancelling it
+        // leaves the previous destination in place
+        if try pick("Pick a destination", count: 2) == 0 {
             try selectSimulator()
         } else {
             try selectDevice()
@@ -184,15 +180,10 @@ extension App {
             throw ExitCode(1)
         }
 
-        echo()
-        echo("\(bold)Available devices:\(reset)")
-        for (index, device) in devices.enumerated() {
-            let current = device.id == options.deviceID ? " \(green)(current)\(reset)" : ""
-            echo("  \(index + 1)) \(device.name) — \(device.model) (iOS \(device.os))\(current)")
-        }
-        echo()
-
-        let selected = devices[try pick("Pick a device", count: devices.count)]
+        let sorted = Parsers.sorted(devices)
+        let labels = PickerMatch.distinct(sorted.map { "\($0.name) — \($0.model) (iOS \($0.os))" }, ids: sorted.map(\.id))
+        let current = sorted.firstIndex { $0.matches(options.deviceID) }
+        let selected = sorted[try pickFiltered("Pick a device", labels: labels, current: current, noun: "device")]
         try save("DESTINATION_TYPE", "device")
         try save("DEVICE_ID", selected.id)
         try save("DEVICE_NAME", selected.name)
@@ -234,7 +225,7 @@ extension App {
             throw ExitCode(1)
         }
 
-        let labels = simulators.map { "\($0.name) (iOS \($0.os))" }
+        let labels = PickerMatch.distinct(simulators.map { "\($0.name) (iOS \($0.os))" }, ids: simulators.map(\.id))
         let current = simulators.firstIndex { $0.id == options.simulatorID }
         let selected = simulators[try pickFiltered("Pick a simulator", labels: labels, current: current, noun: "simulator")]
         try save("DESTINATION_TYPE", "simulator")
