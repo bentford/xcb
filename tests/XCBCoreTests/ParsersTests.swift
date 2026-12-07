@@ -125,10 +125,11 @@ import Testing
 }
 
 @Suite struct DevicectlParsingTests {
-    @Test func returnsOnlyConnectedIOSDevices() throws {
+    @Test func returnsOnlyConnectedPhysicalIOSDevices() throws {
         let json = """
             {"result": {"devices": [
-              {"hardwareProperties": {"platform": "iOS", "udid": "UDID-1", "marketingName": "iPhone 16 Pro", "productType": "iPhone17,1"},
+              {"identifier": "CORE-1",
+               "hardwareProperties": {"platform": "iOS", "udid": "UDID-1", "marketingName": "iPhone 16 Pro", "productType": "iPhone17,1"},
                "deviceProperties": {"name": "Ben's iPhone", "osVersionNumber": "26.0"},
                "connectionProperties": {"transportType": "wired"}},
               {"hardwareProperties": {"platform": "iOS", "udid": "UDID-2", "productType": "iPad16,3"},
@@ -139,13 +140,24 @@ import Testing
                "connectionProperties": {}},
               {"hardwareProperties": {"platform": "watchOS", "udid": "UDID-4"},
                "deviceProperties": {"name": "Watch"},
-               "connectionProperties": {"transportType": "wired"}}
+               "connectionProperties": {"transportType": "wired"}},
+              {"hardwareProperties": {"platform": "iOS", "udid": "UDID-5", "reality": "simulated"},
+               "deviceProperties": {"name": "iPhone 18 Pro"},
+               "connectionProperties": {"transportType": "localNetwork"}}
             ]}}
             """
         let devices = try Parsers.devices(inDevicectlJSON: Data(json.utf8))
         #expect(devices == [
-            Parsers.Device(name: "Ben's iPhone", id: "UDID-1", model: "iPhone 16 Pro", os: "26.0"),
+            Parsers.Device(name: "Ben's iPhone", id: "UDID-1", model: "iPhone 16 Pro", os: "26.0", coreDeviceID: "CORE-1"),
             Parsers.Device(name: "Old iPad", id: "UDID-2", model: "iPad16,3", os: "18.1"),
         ])
+    }
+
+    @Test func matchesByUDIDOrCoreDeviceIDIgnoringCase() {
+        let device = Parsers.Device(name: "iPhone", id: "00008140-ABC", model: "", os: "", coreDeviceID: "C49DC271-D63D")
+        #expect(device.matches("00008140-abc"))
+        #expect(device.matches("c49dc271-d63d"))
+        #expect(!device.matches("OTHER"))
+        #expect(!Parsers.Device(name: "", id: "", model: "", os: "").matches(""))
     }
 }

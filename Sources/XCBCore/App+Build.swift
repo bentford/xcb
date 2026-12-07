@@ -54,6 +54,7 @@ extension App {
         }
 
         try requireXcbeautify()
+        try requireConnectedDevice()
 
         if options.clean {
             echo("\(blue)Cleaning...\(reset)")
@@ -124,6 +125,8 @@ extension App {
             }
             return
         }
+
+        try requireConnectedDevice()
 
         guard let app = resolveBuiltApp() else {
             echo("\(red)Error: Could not determine app path. Have you built the app yet?\(reset)")

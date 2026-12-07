@@ -77,20 +77,29 @@ enum Parsers {
         let id: String
         let model: String
         let os: String
+        /// CoreDevice identifier (UUID), which devicectl and xcodebuild also accept.
+        var coreDeviceID = ""
+
+        /// Whether `id` names this device, by UDID or CoreDevice identifier, ignoring case.
+        func matches(_ id: String) -> Bool {
+            [self.id, coreDeviceID].contains { !$0.isEmpty && $0.caseInsensitiveCompare(id) == .orderedSame }
+        }
     }
 
-    /// Connected iOS devices from `xcrun devicectl list devices --json-output`.
+    /// Connected physical iOS devices from `xcrun devicectl list devices --json-output`.
     static func devices(inDevicectlJSON data: Data) throws -> [Device] {
         let list = try JSONDecoder().decode(DeviceList.self, from: data)
         return list.result.devices.compactMap { entry in
             guard entry.hardwareProperties?.platform == "iOS",
+                  entry.hardwareProperties?.reality != "simulated",
                   entry.connectionProperties?.transportType != nil else { return nil }
             let hardware = entry.hardwareProperties
             return Device(
                 name: entry.deviceProperties?.name ?? "",
                 id: hardware?.udid ?? "",
                 model: hardware?.marketingName ?? hardware?.productType ?? "",
-                os: entry.deviceProperties?.osVersionNumber ?? ""
+                os: entry.deviceProperties?.osVersionNumber ?? "",
+                coreDeviceID: entry.identifier ?? ""
             )
         }
     }
@@ -105,6 +114,7 @@ enum Parsers {
                 let udid: String?
                 let marketingName: String?
                 let productType: String?
+                let reality: String?
             }
             struct Properties: Decodable {
                 let name: String?
@@ -113,6 +123,7 @@ enum Parsers {
             struct Connection: Decodable {
                 let transportType: String?
             }
+            let identifier: String?
             let hardwareProperties: Hardware?
             let deviceProperties: Properties?
             let connectionProperties: Connection?
