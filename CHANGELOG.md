@@ -2,6 +2,13 @@
 
 All notable changes to xcb are documented here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- `select simulator` lists simulators newest iOS version first, then by name, instead of in `simctl`'s order ([#29](https://github.com/bentford/xcb/issues/29)).
+- `select simulator` filters as you type ([#29](https://github.com/bentford/xcb/issues/29)). Type a list number or part of a name or iOS version, such as `17 pro` or `26.2`. The best match is highlighted. Use ↑/↓ to move, Enter to pick, and Esc to cancel. With piped input, each line picks a number or a single match, and narrows the list when several simulators match.
+
 ## [0.3.3]
 
 ### Changed

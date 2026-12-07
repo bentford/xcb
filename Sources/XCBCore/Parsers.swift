@@ -67,6 +67,28 @@ enum Parsers {
         return simulators
     }
 
+    /// Newest iOS version first, then by name in natural order ("iPhone 9" before "iPhone 17").
+    /// Versions compare numerically, so 18.10 sorts above 18.2.
+    static func sorted(_ simulators: [Simulator]) -> [Simulator] {
+        simulators.sorted { a, b in
+            let order = compareVersions(a.os, b.os)
+            if order != .orderedSame { return order == .orderedDescending }
+            return a.name.localizedStandardCompare(b.name) == .orderedAscending
+        }
+    }
+
+    /// Compares dotted version strings part by part; missing parts count as 0.
+    static func compareVersions(_ a: String, _ b: String) -> ComparisonResult {
+        let left = a.split(separator: ".").map { Int($0) ?? 0 }
+        let right = b.split(separator: ".").map { Int($0) ?? 0 }
+        for i in 0..<max(left.count, right.count) {
+            let l = i < left.count ? left[i] : 0
+            let r = i < right.count ? right[i] : 0
+            if l != r { return l < r ? .orderedAscending : .orderedDescending }
+        }
+        return .orderedSame
+    }
+
     /// Whether the simulator with `id` is booted, from `xcrun simctl list devices`.
     static func simulatorIsBooted(_ id: String, inSimctl output: String) -> Bool {
         lines(output).contains { $0.contains("(\(id))") && $0.contains("(Booted)") }

@@ -204,7 +204,7 @@ extension Options {
           select workspace       Pick default Xcode workspace
           select scheme          Pick default scheme from workspace
           select destination     Pick default destination (simulator or device)
-          select simulator       Pick default simulator
+          select simulator       Pick default simulator (type a number or name to filter)
           select device          Pick default physical device (experimental)
           select subsystem       Set default log subsystem (blank uses the app's bundle ID)
           setup                  Select workspace, scheme, and destination

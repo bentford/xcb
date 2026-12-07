@@ -23,6 +23,63 @@ extension App {
         return number - 1
     }
 
+    /// Pick by number or by typing part of a label. In a terminal the list filters as you
+    /// type; otherwise (piped input, tests) each line either picks or narrows the list.
+    /// Returns a 0-based index into `labels`.
+    private func pickFiltered(_ prompt: String, labels: [String], current: Int?, noun: String) throws -> Int {
+        if InteractivePicker.isAvailable {
+            echo()
+            do {
+                guard let picked = try InteractivePicker(prompt: prompt, labels: labels, current: current).run() else {
+                    echo("\(yellow)No \(noun) selected\(reset)")
+                    throw ExitCode(1)
+                }
+                return picked
+            } catch is InteractivePicker.TerminalUnavailable {
+                // Fall through to line input
+            }
+        }
+
+        func list(_ indices: [Int], title: String) {
+            echo()
+            echo("\(bold)\(title)\(reset)")
+            for index in indices {
+                if index == current {
+                    echo("  \(green)\(index + 1)) \(labels[index]) (current)\(reset)")
+                } else {
+                    echo("  \(index + 1)) \(labels[index])")
+                }
+            }
+            echo()
+        }
+
+        list(Array(labels.indices), title: "Available \(noun)s:")
+        while true {
+            echo("\(cyan)\(prompt) [1-\(labels.count) or name]:\(reset) ", terminator: "")
+            guard let entered = readChoice() else {
+                echo()
+                echo("\(red)Invalid selection\(reset)")
+                throw ExitCode(1)
+            }
+            // A blank line shows the list again rather than picking, even with one item
+            if entered.isEmpty {
+                list(Array(labels.indices), title: "Available \(noun)s:")
+                continue
+            }
+            switch PickerMatch.resolve(entered, in: labels) {
+            case .picked(let index):
+                return index
+            case .ambiguous(let indices):
+                list(indices, title: "\(noun.capitalized)s matching '\(entered)':")
+                if let number = PickerMatch.number(entered, count: labels.count) {
+                    echo("\(yellow)'\(entered)' is row \(number + 1) and also part of a name. Pick a number above, or type #\(number + 1) for row \(number + 1).\(reset)")
+                }
+            case .noMatch:
+                echo("\(yellow)No \(noun) matches '\(entered)'\(reset)")
+            }
+        }
+    }
+
     private func save(_ key: String, _ value: String) throws {
         try config.set(key, value)
     }
@@ -172,22 +229,16 @@ extension App {
     func selectSimulator() throws {
         echo("\(blue)Fetching available simulators...\(reset)")
         let simctlOutput = Shell.capture(["xcrun", "simctl", "list", "devices", "available"]).output
-        let simulators = Parsers.simulators(inSimctl: simctlOutput)
+        let simulators = Parsers.sorted(Parsers.simulators(inSimctl: simctlOutput))
 
         if simulators.isEmpty {
             echo("\(red)Error: No simulators found\(reset)")
             throw ExitCode(1)
         }
 
-        echo()
-        echo("\(bold)Available simulators:\(reset)")
-        for (index, simulator) in simulators.enumerated() {
-            let current = simulator.id == options.simulatorID ? " \(green)(current)\(reset)" : ""
-            echo("  \(index + 1)) \(simulator.name) (iOS \(simulator.os))\(current)")
-        }
-        echo()
-
-        let selected = simulators[try pick("Pick a simulator", count: simulators.count)]
+        let labels = simulators.map { "\($0.name) (iOS \($0.os))" }
+        let current = simulators.firstIndex { $0.id == options.simulatorID }
+        let selected = simulators[try pickFiltered("Pick a simulator", labels: labels, current: current, noun: "simulator")]
         try save("DESTINATION_TYPE", "simulator")
         try save("SIMULATOR_NAME", selected.name)
         try save("SIMULATOR_ID", selected.id)
