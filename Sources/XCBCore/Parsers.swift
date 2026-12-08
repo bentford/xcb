@@ -118,6 +118,13 @@ enum Parsers {
         let os: String
         /// CoreDevice identifier (UUID), which devicectl and xcodebuild also accept.
         var coreDeviceID = ""
+        /// Architecture apps are built for, such as `arm64`. Empty if devicectl didn't say.
+        var architecture = ""
+
+        /// The ID to save: the UDID, or the CoreDevice identifier if devicectl gave no UDID.
+        var savedID: String {
+            id.or(coreDeviceID)
+        }
 
         /// Whether `id` names this device, by UDID or CoreDevice identifier, ignoring case.
         func matches(_ id: String) -> Bool {
@@ -138,9 +145,57 @@ enum Parsers {
                 id: hardware?.udid ?? "",
                 model: hardware?.marketingName ?? hardware?.productType ?? "",
                 os: entry.deviceProperties?.osVersionNumber ?? "",
-                coreDeviceID: entry.identifier ?? ""
+                coreDeviceID: entry.identifier ?? "",
+                architecture: buildArchitecture(
+                    cpuType: hardware?.cpuType?.name,
+                    supported: hardware?.supportedCPUTypes?.compactMap(\.name) ?? []
+                )
             )
         }
+    }
+
+    /// The architecture an app is built for to run on a device. Devices report `arm64e`
+    /// but also run `arm64`, which is what apps are built for, so any `arm64` variant
+    /// counts as `arm64`.
+    static func buildArchitecture(cpuType: String?, supported: [String]) -> String {
+        let names = supported + [cpuType].compactMap { $0 }
+        if names.contains(where: { $0.hasPrefix("arm64") }) { return "arm64" }
+        return cpuType ?? ""
+    }
+
+    /// Architecture of each simulator by UDID, from `xcrun simctl list -j devices` and
+    /// `xcrun simctl list -j runtimes`. A simulator runs as `host` (the Mac's architecture)
+    /// when its runtime supports it, and otherwise as the runtime's first architecture
+    /// (e.g. x86_64 under Rosetta). Simulators whose runtime isn't listed are left out.
+    static func simulatorArchitectures(devicesJSON: Data, runtimesJSON: Data, host: String) -> [String: String] {
+        struct Devices: Decodable {
+            struct Entry: Decodable { let udid: String }
+            let devices: [String: [Entry]]
+        }
+        struct Runtimes: Decodable {
+            struct Entry: Decodable {
+                let identifier: String
+                let supportedArchitectures: [String]?
+            }
+            let runtimes: [Entry]
+        }
+        guard let devices = try? JSONDecoder().decode(Devices.self, from: devicesJSON),
+              let runtimes = try? JSONDecoder().decode(Runtimes.self, from: runtimesJSON) else { return [:] }
+        var architectureByRuntime: [String: String] = [:]
+        for runtime in runtimes.runtimes {
+            let supported = runtime.supportedArchitectures ?? []
+            if let architecture = supported.contains(host) ? host : supported.first {
+                architectureByRuntime[runtime.identifier] = architecture
+            }
+        }
+        var result: [String: String] = [:]
+        for (runtime, entries) in devices.devices {
+            guard let architecture = architectureByRuntime[runtime] else { continue }
+            for entry in entries {
+                result[entry.udid] = architecture
+            }
+        }
+        return result
     }
 
     private struct DeviceList: Decodable {
@@ -148,8 +203,13 @@ enum Parsers {
             let devices: [Entry]
         }
         struct Entry: Decodable {
+            struct CPUType: Decodable {
+                let name: String?
+            }
             struct Hardware: Decodable {
                 let platform: String?
+                let cpuType: CPUType?
+                let supportedCPUTypes: [CPUType]?
                 let udid: String?
                 let marketingName: String?
                 let productType: String?

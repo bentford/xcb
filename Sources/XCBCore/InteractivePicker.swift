@@ -20,6 +20,10 @@ struct InteractivePicker {
     let labels: [String]
     /// Item marked "(current)" and highlighted at the start.
     let current: Int?
+    /// Multi-select: Tab marks items and Enter picks the marked ones.
+    var multiple = false
+    /// Items marked at the start (multi-select).
+    var marked: Set<Int> = []
 
     /// Whether stdin and stdout are a terminal that can draw the picker.
     static var isAvailable: Bool {
@@ -33,6 +37,18 @@ struct InteractivePicker {
     /// Index of the picked item, or nil if cancelled with Esc or Ctrl+D.
     /// Ctrl+C restores the terminal and throws `ExitCode(130)`.
     func run() throws -> Int? {
+        try pick()?.first
+    }
+
+    /// Multi-select: indices of the marked items in list order, or just the highlighted
+    /// one if none are marked. Nil if cancelled.
+    func runMultiple() throws -> [Int]? {
+        var picker = self
+        picker.multiple = true
+        return try picker.pick()
+    }
+
+    private func pick() throws -> [Int]? {
         var original = termios()
         guard tcgetattr(STDIN_FILENO, &original) == 0 else { throw TerminalUnavailable() }
         terminalToRestore = original
@@ -58,7 +74,7 @@ struct InteractivePicker {
             for (sig, handler) in zip(signals, previousHandlers) { signal(sig, handler) }
         }
 
-        var state = State(labels: labels, current: current)
+        var state = State(labels: labels, current: current, marked: marked)
         while true {
             draw(&state)
             switch readKey() {
@@ -74,9 +90,13 @@ struct InteractivePicker {
                 state.move(by: -1)
             case .down:
                 state.move(by: 1)
+            case .toggle:
+                guard multiple else { continue }
+                state.toggleHighlighted()
             case .enter:
-                guard let picked = state.highlighted else { continue }
-                write("\r\u{1B}[J\(cyan)\(prompt):\(reset) \(labels[picked])\n")
+                let picked = multiple ? state.picked : state.highlighted.map { [$0] } ?? []
+                guard !picked.isEmpty else { continue }
+                write("\r\u{1B}[J\(cyan)\(prompt):\(reset) \(picked.map { labels[$0] }.joined(separator: ", "))\n")
                 return picked
             case .cancel, .endOfInput:
                 write("\r\u{1B}[J\n")
@@ -95,6 +115,8 @@ struct InteractivePicker {
     struct State {
         let labels: [String]
         let current: Int?
+        /// Items marked for a multi-select.
+        private(set) var marked: Set<Int>
         var query = "" {
             didSet {
                 matches = PickerMatch.matches(query, in: labels)
@@ -109,9 +131,10 @@ struct InteractivePicker {
         /// Position of the first shown item when the matches don't all fit.
         var top = 0
 
-        init(labels: [String], current: Int?) {
+        init(labels: [String], current: Int?, marked: Set<Int> = []) {
             self.labels = labels
             self.current = current
+            self.marked = marked
             matches = Array(labels.indices)
             position = current.flatMap { matches.firstIndex(of: $0) } ?? 0
         }
@@ -125,6 +148,23 @@ struct InteractivePicker {
         mutating func move(by delta: Int) {
             guard !matches.isEmpty else { return }
             position = min(max(position + delta, 0), matches.count - 1)
+        }
+
+        /// Marks or unmarks the highlighted item, then moves down, so Tab can mark a run of items.
+        mutating func toggleHighlighted() {
+            guard let index = highlighted else { return }
+            if marked.contains(index) {
+                marked.remove(index)
+            } else {
+                marked.insert(index)
+            }
+            move(by: 1)
+        }
+
+        /// What Enter picks in a multi-select: the marked items in list order, or the
+        /// highlighted one when none are marked.
+        var picked: [Int] {
+            marked.isEmpty ? highlighted.map { [$0] } ?? [] : marked.sorted()
         }
     }
 
@@ -157,7 +197,8 @@ struct InteractivePicker {
             for position in state.top..<(state.top + visible) {
                 let index = state.matches[position]
                 let note = index == current ? " (current)" : ""
-                let text = truncate("\(index + 1)) \(labels[index])\(note)", to: width - 2)
+                let box = multiple ? (state.marked.contains(index) ? "[x] " : "[ ] ") : ""
+                let text = truncate("\(box)\(index + 1)) \(labels[index])\(note)", to: width - 2)
                 if position == state.position {
                     rows.append("\(cyan)\(bold)❯ \(text)\(reset)")
                 } else if index == current {
@@ -171,7 +212,10 @@ struct InteractivePicker {
                 rows.append("\(dim)\(truncate("  … \(hidden) more, type to narrow", to: width))\(reset)")
             }
         }
-        rows.append("\(dim)\(truncate("  ↑/↓ move · Enter select · Esc cancel", to: width))\(reset)")
+        let keys = multiple
+            ? "  ↑/↓ move · Tab mark · Enter pick marked · Esc cancel"
+            : "  ↑/↓ move · Enter select · Esc cancel"
+        rows.append("\(dim)\(truncate(keys, to: width))\(reset)")
 
         for row in rows { out += "\n" + row }
         out += "\u{1B}[\(rows.count)A\r\u{1B}[\(label.count + shownQuery.count)C"
@@ -198,7 +242,7 @@ struct InteractivePicker {
     enum Key: Equatable {
         case text(String)
         case backspace, deleteWord, clear
-        case up, down, enter
+        case up, down, enter, toggle
         case cancel, interrupt, endOfInput
         case ignored
     }
@@ -209,6 +253,7 @@ struct InteractivePicker {
         case 0x03: return .interrupt                  // Ctrl+C
         case 0x04: return .endOfInput                 // Ctrl+D
         case 0x0D, 0x0A: return .enter
+        case 0x09: return .toggle                     // Tab
         case 0x7F, 0x08: return .backspace
         case 0x15: return .clear                      // Ctrl+U
         case 0x17: return .deleteWord                 // Ctrl+W

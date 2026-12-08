@@ -41,16 +41,7 @@ extension App {
         }
 
         func list(_ indices: [Int], title: String) {
-            echo()
-            echo("\(bold)\(title)\(reset)")
-            for index in indices {
-                if index == current {
-                    echo("  \(green)\(index + 1)) \(labels[index]) (current)\(reset)")
-                } else {
-                    echo("  \(index + 1)) \(labels[index])")
-                }
-            }
-            echo()
+            listChoices(indices, labels: labels, current: [current].compactMap { $0 }, title: title)
         }
 
         list(Array(labels.indices), title: "Available \(noun)s:")
@@ -78,6 +69,82 @@ extension App {
                 echo("\(yellow)No \(noun) matches '\(entered)'\(reset)")
             }
         }
+    }
+
+    /// Line-mode list of `labels` at `indices`, numbered from 1, with `current` marked.
+    private func listChoices(_ indices: [Int], labels: [String], current: [Int], title: String) {
+        echo()
+        echo("\(bold)\(title)\(reset)")
+        for index in indices {
+            if current.contains(index) {
+                echo("  \(green)\(index + 1)) \(labels[index]) (current)\(reset)")
+            } else {
+                echo("  \(index + 1)) \(labels[index])")
+            }
+        }
+        echo()
+    }
+
+    /// Pick several, like `pickFiltered`. In a terminal, Tab marks items and Enter picks
+    /// them; otherwise each line is a comma-separated list of numbers or names, each of
+    /// which must pick one item. `current` items start marked.
+    /// Returns 0-based indices into `labels`, in list order.
+    private func pickFilteredMultiple(_ prompt: String, labels: [String], current: [Int], noun: String) throws -> [Int] {
+        if InteractivePicker.isAvailable {
+            echo()
+            do {
+                let picker = InteractivePicker(prompt: prompt, labels: labels, current: nil, marked: Set(current))
+                guard let picked = try picker.runMultiple() else {
+                    echo("\(yellow)No \(noun)s selected\(reset)")
+                    throw ExitCode(1)
+                }
+                return picked
+            } catch is InteractivePicker.TerminalUnavailable {
+                // Fall through to line input
+            }
+        }
+
+        let all = Array(labels.indices)
+        listChoices(all, labels: labels, current: current, title: "Available \(noun)s:")
+        while true {
+            echo("\(cyan)\(prompt) [numbers or names, comma-separated]:\(reset) ", terminator: "")
+            guard let entered = readChoice() else {
+                echo()
+                echo("\(red)Invalid selection\(reset)")
+                throw ExitCode(1)
+            }
+            let entries = entered.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            if entries.isEmpty {
+                listChoices(all, labels: labels, current: current, title: "Available \(noun)s:")
+                continue
+            }
+            var picked: Set<Int> = []
+            var resolved = true
+            for entry in entries {
+                switch PickerMatch.resolve(entry, in: labels) {
+                case .picked(let index):
+                    picked.insert(index)
+                case .ambiguous(let indices):
+                    resolved = false
+                    listChoices(indices, labels: labels, current: current, title: "\(noun.capitalized)s matching '\(entry)':")
+                    if let number = PickerMatch.number(entry, count: labels.count) {
+                        echo("\(yellow)'\(entry)' is row \(number + 1) and also part of a name. Type #\(number + 1) for row \(number + 1).\(reset)")
+                    }
+                case .noMatch:
+                    resolved = false
+                    echo("\(yellow)No \(noun) matches '\(entry)'\(reset)")
+                }
+            }
+            if resolved {
+                return picked.sorted()
+            }
+            echo("\(yellow)Enter the whole list again\(reset)")
+        }
+    }
+
+    /// The selected item to build for: the current primary if it's still picked, else the first.
+    private func primaryIndex(_ picked: [Int], current: Int?) -> Int {
+        current.flatMap { picked.contains($0) ? $0 : nil } ?? picked[0]
     }
 
     private func save(_ key: String, _ value: String) throws {
@@ -183,14 +250,40 @@ extension App {
         let sorted = Parsers.sorted(devices)
         let labels = PickerMatch.distinct(sorted.map { "\($0.name) — \($0.model) (iOS \($0.os))" }, ids: sorted.map(\.id))
         let current = sorted.firstIndex { $0.matches(options.deviceID) }
-        let selected = sorted[try pickFiltered("Pick a device", labels: labels, current: current, noun: "device")]
+        guard options.multiple else {
+            let selected = sorted[try pickFiltered("Pick a device", labels: labels, current: current, noun: "device")]
+            try saveDevices(primary: selected, extras: [])
+            echo("\(green)Default device set to: \(bold)\(selected.name)\(reset) \(green)(\(selected.model), iOS \(selected.os))\(reset)")
+            return
+        }
+
+        let selectedIDs = [options.deviceID] + options.extraDeviceIDs
+        let marked = sorted.indices.filter { index in selectedIDs.contains { sorted[index].matches($0) } }
+        let picked = try pickFilteredMultiple("Pick devices", labels: labels, current: marked, noun: "device")
+        try requireSameArchitecture(picked.map { (labels[$0], sorted[$0].architecture) }, noun: "device")
+        let primary = primaryIndex(picked, current: current)
+        try saveDevices(primary: sorted[primary], extras: picked.filter { $0 != primary }.map { sorted[$0] })
+        showSelected(picked, primary: primary, labels: labels, noun: "devices")
+    }
+
+    private func saveDevices(primary: Parsers.Device, extras: [Parsers.Device]) throws {
         try save("DESTINATION_TYPE", "device")
-        try save("DEVICE_ID", selected.id)
-        try save("DEVICE_NAME", selected.name)
+        try save("DEVICE_ID", primary.savedID)
+        try save("DEVICE_NAME", primary.name)
+        try save("DEVICE_IDS", extras.map(\.savedID).joined(separator: ","))
         options.destinationType = "device"
-        options.deviceID = selected.id
-        options.deviceName = selected.name
-        echo("\(green)Default device set to: \(bold)\(selected.name)\(reset) \(green)(\(selected.model), iOS \(selected.os))\(reset)")
+        options.deviceID = primary.savedID
+        options.deviceName = primary.name
+        options.extraDeviceIDs = extras.map(\.savedID)
+    }
+
+    /// Confirms a multi-select, marking the one xcb builds for.
+    private func showSelected(_ picked: [Int], primary: Int, labels: [String], noun: String) {
+        echo("\(green)Default \(noun) set to:\(reset)")
+        for index in [primary] + picked.filter({ $0 != primary }) {
+            let note = index == primary ? " \(green)(builds for this one)\(reset)" : ""
+            echo("  \(bold)\(labels[index])\(reset)\(note)")
+        }
     }
 
     /// Free-text prompt: an os_log subsystem can't be listed, so there's nothing to pick from.
@@ -227,18 +320,36 @@ extension App {
 
         let labels = PickerMatch.distinct(simulators.map { "\($0.name) (iOS \($0.os))" }, ids: simulators.map(\.id))
         let current = simulators.firstIndex { $0.id == options.simulatorID }
-        let selected = simulators[try pickFiltered("Pick a simulator", labels: labels, current: current, noun: "simulator")]
+        guard options.multiple else {
+            let selected = simulators[try pickFiltered("Pick a simulator", labels: labels, current: current, noun: "simulator")]
+            try saveSimulators(primary: selected, extras: [])
+            echo("\(green)Default simulator set to: \(bold)\(selected.name)\(reset) \(green)(iOS \(selected.os))\(reset)")
+            return
+        }
+
+        let selectedIDs = [options.simulatorID] + options.extraSimulatorIDs
+        let marked = simulators.indices.filter { selectedIDs.contains(simulators[$0].id) }
+        let picked = try pickFilteredMultiple("Pick simulators", labels: labels, current: marked, noun: "simulator")
+        let architectures = simulatorArchitectures()
+        try requireSameArchitecture(picked.map { (labels[$0], architectures[simulators[$0].id] ?? "") }, noun: "simulator")
+        let primary = primaryIndex(picked, current: current)
+        try saveSimulators(primary: simulators[primary], extras: picked.filter { $0 != primary }.map { simulators[$0] })
+        showSelected(picked, primary: primary, labels: labels, noun: "simulators")
+    }
+
+    private func saveSimulators(primary: Parsers.Simulator, extras: [Parsers.Simulator]) throws {
         try save("DESTINATION_TYPE", "simulator")
-        try save("SIMULATOR_NAME", selected.name)
-        try save("SIMULATOR_ID", selected.id)
-        try save("SIMULATOR_OS", selected.os)
+        try save("SIMULATOR_NAME", primary.name)
+        try save("SIMULATOR_ID", primary.id)
+        try save("SIMULATOR_OS", primary.os)
+        try save("SIMULATOR_IDS", extras.map(\.id).joined(separator: ","))
         // Remove legacy keys
         try save("IPHONE_NAME", "")
         try save("OS_VERSION", "")
         options.destinationType = "simulator"
-        options.simulatorName = selected.name
-        options.simulatorID = selected.id
-        options.simulatorOS = selected.os
-        echo("\(green)Default simulator set to: \(bold)\(selected.name)\(reset) \(green)(iOS \(selected.os))\(reset)")
+        options.simulatorName = primary.name
+        options.simulatorID = primary.id
+        options.simulatorOS = primary.os
+        options.extraSimulatorIDs = extras.map(\.id)
     }
 }

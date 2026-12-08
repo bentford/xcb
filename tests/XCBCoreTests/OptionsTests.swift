@@ -142,6 +142,49 @@ import Testing
         #expect(Options().usage().contains("for updates (off)"))
     }
 
+    @Test func loadsExtraDestinationsFromConfig() throws {
+        var options = Options()
+        options.apply(config: ["SIMULATOR_ID": "A", "SIMULATOR_IDS": "B, A,,C", "DEVICE_ID": "d1", "DEVICE_IDS": "D1,D2"])
+        try options.parse(["build"])
+        #expect(options.destinationIDs == ["A", "B", "C"])
+        #expect(options.hasMultipleDestinations)
+        options.destinationType = "device"
+        #expect(options.destinationIDs == ["d1", "D2"])
+    }
+
+    @Test func oneDestinationOnTheCommandLineReplacesTheSavedSet() throws {
+        var options = Options()
+        options.apply(config: ["SIMULATOR_ID": "A", "SIMULATOR_IDS": "B", "DEVICE_ID": "D1", "DEVICE_IDS": "D2"])
+        try options.parse(["build", "--simulator-id", "X"])
+        #expect(options.destinationIDs == ["X"])
+        try options.parse(["build", "-d", "device", "--device-id", "Y"])
+        #expect(options.destinationIDs == ["Y"])
+    }
+
+    @Test func onlyActiveResourcesIsUnsetByDefault() throws {
+        #expect(try parse("build").onlyActiveResources == nil)
+        #expect(try parse("build --only-active-resources").onlyActiveResources == true)
+        #expect(try parse("build --no-only-active-resources").onlyActiveResources == false)
+    }
+
+    @Test func onlyActiveResourcesFlagOverridesConfig() throws {
+        var options = Options()
+        options.apply(config: ["ONLY_ACTIVE_RESOURCES": "1"])
+        #expect(options.onlyActiveResources == true && options.onlyActiveResourcesFromConfig)
+        try options.parse(["build", "--no-only-active-resources"])
+        #expect(options.onlyActiveResources == false && !options.onlyActiveResourcesFromConfig)
+    }
+
+    @Test(arguments: ["select simulator --multiple", "select device --multiple", "select destination --multiple"])
+    func parsesMultiple(args: String) throws {
+        #expect(try parse(args).multiple)
+    }
+
+    @Test(arguments: ["build --multiple", "select scheme --multiple"])
+    func rejectsMultipleOutsideDestinationPickers(args: String) {
+        #expect(throws: UsageError.self) { try parse(args) }
+    }
+
     @Test(arguments: ["", "foobar", "build nope", "test nope", "select", "select nope", "run extra", "log extra", "log -c", "log --level", "log --level error", "build --bogus", "build -s", "build --help"])
     func rejectsInvalidCommandLines(args: String) {
         #expect(throws: UsageError.self) { try parse(args) }

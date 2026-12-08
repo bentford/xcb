@@ -21,6 +21,10 @@ struct Options {
     var deviceID = ""         // Physical device UDID (select device) or CoreDevice ID; compare with Device.matches
     var deviceName = ""       // Human-readable device name (for display only)
     var subsystem = ""        // os_log subsystem for `log` (defaults to the app's bundle ID)
+    /// More simulators or devices to install and launch on, besides `simulatorID` / `deviceID`
+    /// (`SIMULATOR_IDS` / `DEVICE_IDS` in `.xcbrc`, saved by `select ... --multiple`).
+    var extraSimulatorIDs: [String] = []
+    var extraDeviceIDs: [String] = []
 
     var action: Action = .build
     var selectTarget: SelectTarget?
@@ -40,6 +44,13 @@ struct Options {
     var skipPackageUpdates = false
     /// Whether `skipPackageUpdates` came from `.xcbrc` rather than a flag, so the header can say so.
     var skipPackageUpdatesFromConfig = false
+    /// `ENABLE_ONLY_ACTIVE_RESOURCES` for builds, when set by a flag or `.xcbrc`.
+    /// Nil leaves the default: off with several destinations, the project's own otherwise.
+    var onlyActiveResources: Bool?
+    /// Whether `onlyActiveResources` came from `.xcbrc` rather than a flag, so the header can say so.
+    var onlyActiveResourcesFromConfig = false
+    /// `select simulator` / `select device`: pick several.
+    var multiple = false
     var categories: [String] = []
     var logLevel = "debug"
 
@@ -51,6 +62,30 @@ struct Options {
         case "0", "false", "no", "off": false
         default: nil
         }
+    }
+
+    /// A comma-separated `.xcbrc` list, with blanks dropped. Nil if the key isn't there.
+    static func idList(_ value: String?) -> [String]? {
+        value.map { $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }
+    }
+
+    /// Every selected simulator or device for the destination type, the primary first,
+    /// without repeats. Devices compare ignoring case, like `Device.matches`.
+    var destinationIDs: [String] {
+        let device = destinationType == "device"
+        let primary = device ? deviceID : simulatorID
+        var ids: [String] = []
+        for id in [primary] + (device ? extraDeviceIDs : extraSimulatorIDs) where !id.isEmpty {
+            if !ids.contains(where: { $0.caseInsensitiveCompare(id) == .orderedSame }) {
+                ids.append(id)
+            }
+        }
+        return ids
+    }
+
+    /// Whether more than one simulator or device is selected.
+    var hasMultipleDestinations: Bool {
+        destinationIDs.count > 1
     }
 
     /// Apply saved defaults from `.xcbrc`.
@@ -69,6 +104,12 @@ struct Options {
             skipPackageUpdatesFromConfig = skip
         }
         fastAppLookup = Self.onOff(config["FAST_APP_LOOKUP"]) ?? fastAppLookup
+        if let only = Self.onOff(config["ONLY_ACTIVE_RESOURCES"]) {
+            onlyActiveResources = only
+            onlyActiveResourcesFromConfig = true
+        }
+        extraSimulatorIDs = Self.idList(config["SIMULATOR_IDS"]) ?? extraSimulatorIDs
+        extraDeviceIDs = Self.idList(config["DEVICE_IDS"]) ?? extraDeviceIDs
 
         // Backward compatibility: migrate IPHONE_NAME from old .xcbrc files
         let legacyName = config["IPHONE_NAME"] ?? ""
@@ -147,8 +188,9 @@ extension Options {
             case "-s", "--scheme": scheme = try value()
             case "-w", "--workspace": workspace = try value()
             case "-d", "--destination": destinationType = try value()
-            case "--simulator-id": simulatorID = try value()
-            case "--device-id": deviceID = try value()
+            // One destination named on the command line replaces the saved set
+            case "--simulator-id": (simulatorID, extraSimulatorIDs) = (try value(), [])
+            case "--device-id": (deviceID, extraDeviceIDs) = (try value(), [])
             case "--subsystem": subsystem = try value()
             case "-c", "--category": categories.append(try value())
             case "--level":
@@ -176,6 +218,9 @@ extension Options {
             case "--fast-app-lookup": fastAppLookup = true
             case "--skip-package-updates": (skipPackageUpdates, skipPackageUpdatesFromConfig) = (true, false)
             case "--no-skip-package-updates": (skipPackageUpdates, skipPackageUpdatesFromConfig) = (false, false)
+            case "--only-active-resources": (onlyActiveResources, onlyActiveResourcesFromConfig) = (true, false)
+            case "--no-only-active-resources": (onlyActiveResources, onlyActiveResourcesFromConfig) = (false, false)
+            case "--multiple": multiple = true
             case "--only-testing", "--only": onlyTesting.append(try value())  // --only: old name
             case "--skip-testing": skipTesting.append(try value())
             case _ where flag.hasPrefix("--only-testing:"): onlyTesting.append(try attachedValue())
@@ -188,6 +233,16 @@ extension Options {
         if action == .select && selectTarget == nil {
             throw UsageError("Error: 'select' requires a sub-action (scheme or simulator)")
         }
+        if multiple && !(action == .select && [.simulator, .device, .destination].contains(selectTarget)) {
+            throw UsageError("Error: --multiple only works with 'select simulator', 'select device', or 'select destination'")
+        }
+    }
+
+    /// `--only-active-resources` state for the help text.
+    private var onlyActiveResourcesState: String {
+        guard let onlyActiveResources else { return "off with several destinations, else the project's" }
+        let state = onlyActiveResources ? "on" : "off"
+        return onlyActiveResourcesFromConfig ? "\(state), from .xcbrc" : state
     }
 
     /// `--skip-package-updates` state for the help text.
@@ -206,13 +261,14 @@ extension Options {
           select destination     Pick default destination (simulator or device)
           select simulator       Pick default simulator (type a number or name to filter)
           select device          Pick default physical device (experimental)
+                                 Add --multiple to pick several for build run and run
           select subsystem       Set default log subsystem (blank uses the app's bundle ID)
           setup                  Select workspace, scheme, and destination
 
           clean                  Clean derived data for scheme
           build                  Build only
-          build run              Build and run app on simulator or device
-          run                    Run last built app on simulator or device (no build)
+          build run              Build and run app on simulator(s) or device(s)
+          run                    Run last built app on simulator(s) or device(s) (no build)
 
           test                   Build and run tests
           test coverage          Build and run tests with code coverage report
@@ -245,6 +301,13 @@ extension Options {
                                  Save with SKIP_PACKAGE_UPDATES="1" in .xcbrc
           --no-skip-package-updates
                                  Check remote packages for updates even when .xcbrc skips them
+          --only-active-resources
+                                 Build assets only for the build destination (\(onlyActiveResourcesState))
+          --no-only-active-resources
+                                 Build assets for every device (ENABLE_ONLY_ACTIVE_RESOURCES=NO)
+                                 Applies to build too, so build then run matches build run
+                                 Save with ONLY_ACTIVE_RESOURCES="0" or "1" in .xcbrc
+          --multiple             Pick several simulators or devices (select simulator, device, or destination)
           --filter <text>        Filter by text (select scheme, test coverage)
           --filter-scheme        Filter coverage targets by scheme name
           --dry-run              Show the command without running it
@@ -259,6 +322,7 @@ extension Options {
           xcb select workspace            Pick a default workspace
           xcb select scheme              Pick a default scheme
           xcb select simulator           Pick a default simulator
+          xcb select device --multiple   Pick several devices to run on at once
           xcb test -s MyScheme
           xcb test -s MyScheme --only-testing MyTests/MyTestClass
           xcb test -s MyScheme --only-testing MyTests/MyTestClass --without-building

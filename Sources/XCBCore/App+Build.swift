@@ -27,8 +27,9 @@ extension App {
     func build(andRun: Bool) throws {
         echo(andRun ? "🚀 Building and running: \(options.scheme)" : "Building: \(options.scheme)")
         echo("   Workspace: \(options.workspace)")
-        showDestination()
+        showDestination(all: andRun)
         showPackageUpdates()
+        showOnlyActiveResources()
         if options.clean {
             echo("   Clean: yes")
         }
@@ -39,10 +40,13 @@ extension App {
                 showCommand("xcodebuild clean", targetArguments)
                 echo()
             }
-            showCommand("xcodebuild build", (options.quiet ? ["-quiet"] : []) + targetArguments + ["2>&1 | xcbeautify"])
+            showCommand("xcodebuild build", (options.quiet ? ["-quiet"] : []) + targetArguments
+                + onlyActiveResourcesArguments + ["2>&1 | xcbeautify"])
             if andRun {
                 echo()
-                if options.destinationType == "device" {
+                if options.hasMultipleDestinations {
+                    showLaunchCommands(afterBuild: true)
+                } else if options.destinationType == "device" {
                     echo("\(yellow)# Then: install and launch on device\(reset)")
                     echo("\(yellow)xcrun devicectl device install app --device \"\(options.deviceID)\" <app-path>\(reset)")
                     echo("\(yellow)xcrun devicectl device process launch --device \"\(options.deviceID)\" <bundle-id>\(reset)")
@@ -54,7 +58,15 @@ extension App {
         }
 
         try requireXcbeautify()
-        try requireConnectedDevice()
+        // A plain build only needs the first destination. It still gets the same
+        // ENABLE_ONLY_ACTIVE_RESOURCES as `build run`, so a later `run` uses a matching build.
+        var targets: (available: [LaunchTarget], unavailable: [(LaunchTarget, LaunchOutcome)])?
+        if andRun && options.hasMultipleDestinations {
+            targets = try resolveTargets()
+            useTargets(targets!.available, building: true)
+        } else {
+            try requireConnectedDevice()
+        }
 
         if options.clean {
             echo("\(blue)Cleaning...\(reset)")
@@ -68,7 +80,7 @@ extension App {
         }
 
         let logPath = buildLogPath()
-        let status = try runBeautified(xcodebuild("build", quiet: options.quiet), logPath: logPath)
+        let status = try runBeautified(xcodebuild("build", quiet: options.quiet, onlyActiveResourcesArguments), logPath: logPath)
 
         if status != 0 {
             ErrorSummary.show(logPath: logPath)
@@ -102,18 +114,24 @@ extension App {
             return
         }
 
-        launch(app)
+        if let targets {
+            try launchAll(app, on: targets.available, unavailable: targets.unavailable)
+        } else {
+            launch(app)
+        }
         playSound(0)
     }
 
     func runLastBuild() throws {
         echo("🚀 Launching last built app: \(options.scheme)")
         echo("   Workspace: \(options.workspace)")
-        showDestination()
+        showDestination(all: true)
         echo()
 
         if options.dryRun {
-            if options.destinationType == "device" {
+            if options.hasMultipleDestinations {
+                showLaunchCommands(afterBuild: false)
+            } else if options.destinationType == "device" {
                 echo("\(yellow)# Install and launch on device\(reset)")
                 echo("\(yellow)xcrun devicectl device install app --device \"\(options.deviceID)\" <app-path>\(reset)")
                 echo("\(yellow)xcrun devicectl device process launch --device \"\(options.deviceID)\" <bundle-id>\(reset)")
@@ -126,7 +144,13 @@ extension App {
             return
         }
 
-        try requireConnectedDevice()
+        var targets: (available: [LaunchTarget], unavailable: [(LaunchTarget, LaunchOutcome)])?
+        if options.hasMultipleDestinations {
+            targets = try resolveTargets()
+            useTargets(targets!.available, building: false)
+        } else {
+            try requireConnectedDevice()
+        }
 
         guard let app = resolveBuiltApp() else {
             echo("\(red)Error: Could not determine app path. Have you built the app yet?\(reset)")
@@ -147,7 +171,12 @@ extension App {
         }
         echo()
 
-        launch(app)
+        if let targets {
+            try launchAll(app, on: targets.available, unavailable: targets.unavailable)
+            playSound(0)
+        } else {
+            launch(app)
+        }
     }
 
     // MARK: - Launching
