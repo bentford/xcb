@@ -227,11 +227,62 @@ import Testing
         #expect(Parsers.sorted([a, c, b]) == [a, b, c])
     }
 
+    @Test func readsTheBuildArchitecture() throws {
+        let json = """
+            {"result": {"devices": [
+              {"hardwareProperties": {"platform": "iOS", "udid": "UDID-1",
+                 "cpuType": {"name": "arm64e"}, "supportedCPUTypes": [{"name": "arm64e"}, {"name": "arm64"}]},
+               "deviceProperties": {"name": "New"}, "connectionProperties": {"transportType": "wired"}},
+              {"hardwareProperties": {"platform": "iOS", "udid": "UDID-2"},
+               "deviceProperties": {"name": "Unknown"}, "connectionProperties": {"transportType": "wired"}}
+            ]}}
+            """
+        let devices = try Parsers.devices(inDevicectlJSON: Data(json.utf8))
+        #expect(devices.map(\.architecture) == ["arm64", ""])
+    }
+
+    @Test func countsArm64VariantsAsArm64() {
+        #expect(Parsers.buildArchitecture(cpuType: "arm64e", supported: []) == "arm64")
+        #expect(Parsers.buildArchitecture(cpuType: "arm64", supported: ["arm64"]) == "arm64")
+        #expect(Parsers.buildArchitecture(cpuType: "armv7", supported: ["armv7"]) == "armv7")
+        #expect(Parsers.buildArchitecture(cpuType: nil, supported: []) == "")
+    }
+
+    @Test func savesTheUDIDOrElseTheCoreDeviceID() {
+        #expect(Parsers.Device(name: "", id: "UDID", model: "", os: "", coreDeviceID: "CORE").savedID == "UDID")
+        #expect(Parsers.Device(name: "", id: "", model: "", os: "", coreDeviceID: "CORE").savedID == "CORE")
+    }
+
     @Test func matchesByUDIDOrCoreDeviceIDIgnoringCase() {
         let device = Parsers.Device(name: "iPhone", id: "00008140-ABC", model: "", os: "", coreDeviceID: "C49DC271-D63D")
         #expect(device.matches("00008140-abc"))
         #expect(device.matches("c49dc271-d63d"))
         #expect(!device.matches("OTHER"))
         #expect(!Parsers.Device(name: "", id: "", model: "", os: "").matches(""))
+    }
+}
+
+@Suite struct SimulatorArchitectureTests {
+    let devices = """
+        {"devices": {
+          "com.apple.CoreSimulator.SimRuntime.iOS-27-2": [{"udid": "NEW-1", "name": "iPhone 18 Pro"}],
+          "com.apple.CoreSimulator.SimRuntime.iOS-13-7": [{"udid": "OLD-1", "name": "iPhone 8"}],
+          "com.apple.CoreSimulator.SimRuntime.iOS-18-4": [{"udid": "GONE-1", "name": "iPhone 16"}]
+        }}
+        """
+    let runtimes = """
+        {"runtimes": [
+          {"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-27-2", "supportedArchitectures": ["arm64"]},
+          {"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-13-7", "supportedArchitectures": ["x86_64"]}
+        ]}
+        """
+
+    @Test func usesTheHostArchitectureWhenTheRuntimeSupportsIt() {
+        let architectures = Parsers.simulatorArchitectures(devicesJSON: Data(devices.utf8), runtimesJSON: Data(runtimes.utf8), host: "arm64")
+        #expect(architectures == ["NEW-1": "arm64", "OLD-1": "x86_64"])
+    }
+
+    @Test func returnsNothingForUnreadableJSON() {
+        #expect(Parsers.simulatorArchitectures(devicesJSON: Data("-- iOS 26.2 --".utf8), runtimesJSON: Data(runtimes.utf8), host: "arm64").isEmpty)
     }
 }

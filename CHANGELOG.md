@@ -2,6 +2,17 @@
 
 All notable changes to xcb are documented here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- `build run` and `run` can install and launch on several simulators or several devices at once ([#34](https://github.com/bentford/xcb/issues/34)). Pick them with `xcb select simulator --multiple` or `xcb select device --multiple`. In the picker, Tab marks an item and Enter picks the marked ones. With piped input, enter a comma-separated list. xcb builds once, then installs and launches on every destination in parallel, and prints a summary for each.
+  - One build runs on every destination of the same platform and architecture, whatever its iOS version. `select` and `build run` refuse destinations whose architectures differ.
+  - Destinations older than the app's `MinimumOSVersion` are skipped, and so are disconnected devices and deleted simulators. xcb exits with status 1 if the app didn't launch on every destination.
+  - `build run` builds for the first selected destination, or the next available one. `build`, `test` and `log` use only the first. `build` passes the same `ENABLE_ONLY_ACTIVE_RESOURCES` as `build run`, so `build` then `run` works on every destination.
+  - `.xcbrc` keeps the first in `SIMULATOR_ID` / `DEVICE_ID` and the others in `SIMULATOR_IDS` / `DEVICE_IDS`. Selecting without `--multiple`, or passing `--simulator-id` / `--device-id`, goes back to one destination.
+- `--only-active-resources` and `--no-only-active-resources` set `ENABLE_ONLY_ACTIVE_RESOURCES` for builds, and `ONLY_ACTIVE_RESOURCES` in `.xcbrc` saves the choice ([#34](https://github.com/bentford/xcb/issues/34)). With several destinations, xcb passes `ENABLE_ONLY_ACTIVE_RESOURCES=NO` by default, so asset catalogs aren't thinned for just the build destination. With one destination it passes nothing unless asked, and the build header says when the setting is in effect.
+
 ## [0.3.4]
 
 ### Changed

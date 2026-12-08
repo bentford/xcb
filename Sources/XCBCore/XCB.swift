@@ -161,19 +161,24 @@ final class App {
                 echo("\(yellow)Tip: Run 'xcb select simulator' or pass --simulator-id <uuid>\(reset)")
                 throw ExitCode(1)
             }
-            destination = "platform=iOS Simulator,id=\(options.simulatorID)"
+            destination = destinationSpecifier(for: options.simulatorID)
         case "device":
             if options.deviceID.isEmpty {
                 echo("\(red)Error: Device identifier is not set\(reset)")
                 echo("\(yellow)Tip: Run 'xcb select device' or pass --device-id <uuid>\(reset)")
                 throw ExitCode(1)
             }
-            destination = "platform=iOS,id=\(options.deviceID)"
+            destination = destinationSpecifier(for: options.deviceID)
         default:
             echo("\(red)Error: Unknown destination type '\(options.destinationType)'\(reset)")
             echo("\(yellow)Tip: Use 'simulator' or 'device'\(reset)")
             throw ExitCode(1)
         }
+    }
+
+    /// `-destination` value for the simulator or device with `id`, by destination type.
+    func destinationSpecifier(for id: String) -> String {
+        options.destinationType == "device" ? "platform=iOS,id=\(id)" : "platform=iOS Simulator,id=\(id)"
     }
 
     // MARK: - Shared helpers
@@ -225,16 +230,18 @@ final class App {
         Shell.spawnDetached(["afplay", sound])
     }
 
-    /// Print the destination line for status output
-    func showDestination() {
+    /// Print the destination line for status output. `all` adds how many more
+    /// destinations are selected (for build and run); other actions use only the first.
+    func showDestination(all: Bool = false) {
+        let more = all && options.hasMultipleDestinations ? " + \(options.destinationIDs.count - 1) more" : ""
         if options.destinationType == "device" {
-            echo("   Destination: \(options.deviceName.or(options.deviceID)) device")
+            echo("   Destination: \(options.deviceName.or(options.deviceID)) device\(more)")
         } else {
             var label = options.simulatorName.or(options.simulatorID)
             if !options.simulatorOS.isEmpty {
                 label += " (iOS \(options.simulatorOS))"
             }
-            echo("   Destination: \(label) simulator")
+            echo("   Destination: \(label) simulator\(more)")
         }
     }
 

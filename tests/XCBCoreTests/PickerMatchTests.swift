@@ -186,4 +186,25 @@ import Testing
         state.move(by: 1)
         #expect(state.highlighted == nil)
     }
+    @Test func pickedIsTheHighlightedItemWhenNoneAreMarked() {
+        let state = InteractivePicker.State(labels: labels, current: 2)
+        #expect(state.picked == [2])
+    }
+
+    @Test func togglingMarksAndMovesDown() {
+        var state = InteractivePicker.State(labels: labels, current: nil)
+        state.toggleHighlighted()
+        #expect(state.marked == [0])
+        #expect(state.highlighted == 1)
+        state.query = "16"
+        state.toggleHighlighted()
+        #expect(state.picked == [0, 3])
+    }
+
+    @Test func togglingAMarkedItemUnmarksIt() {
+        var state = InteractivePicker.State(labels: labels, current: nil, marked: [1, 3])
+        state.move(by: 1)
+        state.toggleHighlighted()
+        #expect(state.picked == [3])
+    }
 }

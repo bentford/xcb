@@ -33,7 +33,7 @@ xcb --version           # print the installed version
 - **Formatted Output** — Pipes xcodebuild through [xcbeautify](https://github.com/cpisciotta/xcbeautify) for readable build and test output
 - **Simulator Management** — Auto-boots simulators, installs and launches your app
 - **Simulator Logs** — Stream your app's debug logs from the simulator, filtered by subsystem and category
-- **Device Support** — Build and run on physical devices via `devicectl` (experimental)
+- **Device Support** — Build and run on physical devices via `devicectl`
 - **Dry Run** — Preview the exact `xcodebuild` commands before executing
 
 ## Quick Start
@@ -86,6 +86,15 @@ xcb build run
 # Build and run a specific scheme
 xcb build run -s MyApp
 ```
+
+### Run on Several Simulators or Devices
+
+```bash
+xcb select simulator --multiple   # or: xcb select device --multiple
+xcb build run                     # build once, then install and launch on each
+```
+
+In the picker, Tab marks a simulator or device and Enter picks the marked ones. xcb builds once and installs that build on each destination in parallel. The destinations must all be simulators or all be devices, with the same architecture. See [Running on several simulators or devices](docs/multiple-destinations.md) for how it works, what gets skipped, and how asset catalogs are built (`--only-active-resources`).
 
 ### Clean
 
@@ -232,6 +241,8 @@ xcb select scheme                 # Pick from available schemes
 xcb select scheme --filter Auth   # Filter the scheme list
 xcb select simulator              # Pick an iOS simulator (iPhone or iPad)
 xcb select device                 # Pick a connected iOS device
+xcb select simulator --multiple   # Pick several simulators (Tab marks, Enter picks)
+xcb select device --multiple      # Pick several devices
 xcb select subsystem              # Set the log subsystem (blank uses the app's bundle ID)
 ```
 
@@ -248,6 +259,9 @@ WORKSPACE="MyApp.xcworkspace"
 SCHEME="MyApp"
 DESTINATION_TYPE="simulator"
 SIMULATOR_ID="<UUID>"
+SIMULATOR_IDS="<UUID>,<UUID>"     # optional; more simulators, from select simulator --multiple
+DEVICE_IDS="<UDID>,<UDID>"        # optional; more devices, from select device --multiple
+ONLY_ACTIVE_RESOURCES="0"         # optional; same as --no-only-active-resources on every run
 LOG_SUBSYSTEM="com.example.app"   # optional; defaults to the app's bundle ID
 SKIP_PACKAGE_UPDATES="1"          # optional; same as --skip-package-updates on every run
 FAST_APP_LOOKUP="0"               # optional; same as --no-fast-app-lookup on every run
@@ -258,16 +272,18 @@ Command-line flags (`-s`, `-w`, `--simulator-id`, etc.) override these defaults 
 ## Command Reference
 
 | Command | Description |
-|---|---|
+| --- | --- |
 | `xcb setup` | Interactive setup (workspace, scheme, destination) |
 | `xcb select workspace` | Choose default workspace |
 | `xcb select scheme` | Choose default scheme |
 | `xcb select destination` | Choose simulator or device |
 | `xcb select simulator` | Choose default simulator (iPhone, iPad, etc.) |
-| `xcb select device` | Choose default physical device (experimental) |
+| `xcb select device` | Choose default physical device |
+| `xcb select simulator --multiple` | Choose several simulators for `build run` and `run` |
+| `xcb select device --multiple` | Choose several devices for `build run` and `run` |
 | `xcb select subsystem` | Set default log subsystem |
 | `xcb build` | Build the scheme |
-| `xcb build run` | Build and launch on simulator or device |
+| `xcb build run` | Build and launch on the selected simulators or devices |
 | `xcb run` | Launch last built app (no rebuild) |
 | `xcb clean` | Clean derived data for a scheme |
 | `xcb test` | Run tests |
@@ -278,12 +294,12 @@ Command-line flags (`-s`, `-w`, `--simulator-id`, etc.) override these defaults 
 ### Flags
 
 | Flag | Description |
-|---|---|
+| --- | --- |
 | `-s`, `--scheme` | Xcode scheme name |
 | `-w`, `--workspace` | Xcode workspace path |
-| `-d`, `--destination` | `simulator` or `device` (device is experimental) |
+| `-d`, `--destination` | `simulator` or `device` |
 | `--simulator-id` | Simulator identifier (UUID) |
-| `--device-id` | Physical device identifier (experimental) |
+| `--device-id` | Physical device identifier |
 | `--subsystem` | Log subsystem (defaults to the app's bundle ID) |
 | `-c`, `--category` | Log category, repeatable; `*` wildcards allowed |
 | `--level` | Log level: `default`, `info`, or `debug` (default: `debug`) |
@@ -297,6 +313,9 @@ Command-line flags (`-s`, `-w`, `--simulator-id`, etc.) override these defaults 
 | `--no-skip-package-updates` | Check remote packages even when `.xcbrc` skips them |
 | `--no-fast-app-lookup` | Find the app with `xcodebuild -showBuildSettings` instead of DerivedData (`FAST_APP_LOOKUP="0"` in `.xcbrc` makes it the default) |
 | `--fast-app-lookup` | Find the app in DerivedData even when `.xcbrc` turns it off |
+| `--only-active-resources` | Build assets only for the build destination (`ONLY_ACTIVE_RESOURCES="1"` in `.xcbrc` makes it the default) |
+| `--no-only-active-resources` | Build assets for every device; the default with several destinations (`ONLY_ACTIVE_RESOURCES="0"` in `.xcbrc` makes it the default) |
+| `--multiple` | Pick several simulators or devices (`select simulator`, `select device`, `select destination`) |
 | `--dry-run` | Show commands without executing |
 | `-a`, `--audible` | Play a sound when the command finishes |
 | `--force` | Skip confirmation prompts |
