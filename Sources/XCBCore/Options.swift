@@ -189,8 +189,15 @@ extension Options {
             case "-w", "--workspace": workspace = try value()
             case "-d", "--destination": destinationType = try value()
             // One destination named on the command line replaces the saved set
-            case "--simulator-id": (simulatorID, extraSimulatorIDs) = (try value(), [])
-            case "--device-id": (deviceID, extraDeviceIDs) = (try value(), [])
+            // The saved name and OS describe the saved ID, so drop them for a different one
+            case "--simulator-id":
+                let id = try value()
+                if id.caseInsensitiveCompare(simulatorID) != .orderedSame { (simulatorName, simulatorOS) = ("", "") }
+                (simulatorID, extraSimulatorIDs) = (id, [])
+            case "--device-id":
+                let id = try value()
+                if id.caseInsensitiveCompare(deviceID) != .orderedSame { deviceName = "" }
+                (deviceID, extraDeviceIDs) = (id, [])
             case "--subsystem": subsystem = try value()
             case "-c", "--category": categories.append(try value())
             case "--level":

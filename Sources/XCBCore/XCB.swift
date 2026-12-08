@@ -162,6 +162,7 @@ final class App {
                 throw ExitCode(1)
             }
             destination = destinationSpecifier(for: options.simulatorID)
+            lookUpSimulatorName()
         case "device":
             if options.deviceID.isEmpty {
                 echo("\(red)Error: Device identifier is not set\(reset)")
@@ -174,6 +175,19 @@ final class App {
             echo("\(yellow)Tip: Use 'simulator' or 'device'\(reset)")
             throw ExitCode(1)
         }
+    }
+
+    /// Fill in the simulator's name and OS from simctl when they aren't known, as when
+    /// --simulator-id names a simulator other than the one saved in .xcbrc.
+    /// Leaves them empty if simctl doesn't list it, so the header shows the ID.
+    /// Skipped for --dry-run, which shows the ID instead of waiting on simctl.
+    func lookUpSimulatorName() {
+        guard options.simulatorName.isEmpty, !options.dryRun else { return }
+        let output = Shell.capture(["xcrun", "simctl", "list", "devices", "available"]).output
+        let simulators = Parsers.simulators(inSimctl: output)
+        guard let found = simulators.first(where: { $0.id.caseInsensitiveCompare(options.simulatorID) == .orderedSame }) else { return }
+        options.simulatorName = found.name
+        options.simulatorOS = found.os
     }
 
     /// `-destination` value for the simulator or device with `id`, by destination type.

@@ -13,6 +13,10 @@ All notable changes to xcb are documented here. Versions follow [Semantic Versio
   - `.xcbrc` keeps the first in `SIMULATOR_ID` / `DEVICE_ID` and the others in `SIMULATOR_IDS` / `DEVICE_IDS`. Selecting without `--multiple`, or passing `--simulator-id` / `--device-id`, goes back to one destination.
 - `--only-active-resources` and `--no-only-active-resources` set `ENABLE_ONLY_ACTIVE_RESOURCES` for builds, and `ONLY_ACTIVE_RESOURCES` in `.xcbrc` saves the choice ([#34](https://github.com/bentford/xcb/issues/34)). With several destinations, xcb passes `ENABLE_ONLY_ACTIVE_RESOURCES=NO` by default, so asset catalogs aren't thinned for just the build destination. With one destination it passes nothing unless asked, and the build header says when the setting is in effect.
 
+### Fixed
+
+- `--simulator-id` showed the name and iOS version of the simulator saved in `.xcbrc` instead of the one passed ([#27](https://github.com/bentford/xcb/issues/27)). xcb now looks up the passed simulator's name with `simctl`, and shows its ID if `simctl` doesn't list it or with `--dry-run`. `--device-id` no longer shows the saved device's name for a different device; it shows the ID.
+
 ## [0.3.4]
 
 ### Changed
