@@ -161,6 +161,24 @@ import Testing
         #expect(options.destinationIDs == ["Y"])
     }
 
+    @Test func anotherDestinationOnTheCommandLineDropsTheSavedName() throws {
+        var options = Options()
+        options.apply(config: ["SIMULATOR_ID": "A", "SIMULATOR_NAME": "iPhone 17", "SIMULATOR_OS": "26.2",
+                               "DEVICE_ID": "d1", "DEVICE_NAME": "My iPhone"])
+        try options.parse(["build", "--simulator-id", "X", "--device-id", "D2"])
+        #expect(options.simulatorName.isEmpty && options.simulatorOS.isEmpty)
+        #expect(options.deviceName.isEmpty)
+    }
+
+    @Test func theSavedDestinationOnTheCommandLineKeepsItsName() throws {
+        var options = Options()
+        options.apply(config: ["SIMULATOR_ID": "A", "SIMULATOR_NAME": "iPhone 17", "SIMULATOR_OS": "26.2",
+                               "DEVICE_ID": "d1", "DEVICE_NAME": "My iPhone"])
+        try options.parse(["build", "--simulator-id", "a", "--device-id", "D1"])
+        #expect(options.simulatorName == "iPhone 17" && options.simulatorOS == "26.2")
+        #expect(options.deviceName == "My iPhone")
+    }
+
     @Test func onlyActiveResourcesIsUnsetByDefault() throws {
         #expect(try parse("build").onlyActiveResources == nil)
         #expect(try parse("build --only-active-resources").onlyActiveResources == true)

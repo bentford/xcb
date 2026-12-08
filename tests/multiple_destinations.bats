@@ -166,6 +166,74 @@ STUB
     [[ "$out" != *'ENABLE_ONLY_ACTIVE_RESOURCES'* ]]
 }
 
+# Fake xcrun that lists two simulators and records each call, and a fake xcodebuild
+# that succeeds, so `clean` runs without Xcode.
+stub_simctl_and_xcodebuild() {
+    BIN_DIR="$TEST_DIR/bin"
+    mkdir -p "$BIN_DIR"
+    cat > "$BIN_DIR/xcrun" <<STUB
+#!/bin/bash
+echo "\$*" >> "$TEST_DIR/xcrun-calls"
+cat <<'LIST'
+== Devices ==
+-- iOS 26.2 --
+    iPhone 17 (AAAAAAAA-0000-0000-0000-000000000001) (Shutdown)
+    iPhone Air (BBBBBBBB-0000-0000-0000-000000000002) (Shutdown)
+LIST
+STUB
+    printf '#!/bin/bash\necho "** CLEAN SUCCEEDED **"\n' > "$BIN_DIR/xcodebuild"
+    chmod +x "$BIN_DIR/xcrun" "$BIN_DIR/xcodebuild"
+    export PATH="$BIN_DIR:$PATH"
+    printf 'SIMULATOR_ID="AAAAAAAA-0000-0000-0000-000000000001"\nSIMULATOR_NAME="iPhone 17"\nSIMULATOR_OS="26.2"\n' > .xcbrc
+}
+
+@test "--simulator-id shows that simulator's name, not the saved one" {
+    stub_simctl_and_xcodebuild
+    # Lowercase, to check the lookup ignores case like simctl and xcodebuild do
+    run "$XCB" clean -s TestScheme -w Test.xcworkspace --simulator-id bbbbbbbb-0000-0000-0000-000000000002
+    out="$(echo "$output" | strip_ansi)"
+    [ "$status" -eq 0 ]
+    [[ "$out" == *'Destination: iPhone Air (iOS 26.2) simulator'* ]]
+    [[ "$out" != *'iPhone 17'* ]]
+}
+
+@test "--simulator-id with the saved simulator in lowercase keeps its name without simctl" {
+    stub_simctl_and_xcodebuild
+    run "$XCB" clean -s TestScheme -w Test.xcworkspace --simulator-id aaaaaaaa-0000-0000-0000-000000000001
+    out="$(echo "$output" | strip_ansi)"
+    [ "$status" -eq 0 ]
+    [[ "$out" == *'Destination: iPhone 17 (iOS 26.2) simulator'* ]]
+    [ ! -e "$TEST_DIR/xcrun-calls" ]
+}
+
+@test "--simulator-id for a simulator simctl doesn't list shows its ID" {
+    stub_simctl_and_xcodebuild
+    run "$XCB" clean -s TestScheme -w Test.xcworkspace --simulator-id SIM-X
+    out="$(echo "$output" | strip_ansi)"
+    [ "$status" -eq 0 ]
+    [[ "$out" == *'Destination: SIM-X simulator'* ]]
+    [[ "$out" != *'iPhone 17'* ]]
+}
+
+@test "--simulator-id with --dry-run shows the ID without running simctl" {
+    stub_simctl_and_xcodebuild
+    run "$XCB" build -s TestScheme -w Test.xcworkspace --simulator-id BBBBBBBB-0000-0000-0000-000000000002 --dry-run
+    out="$(echo "$output" | strip_ansi)"
+    [ "$status" -eq 0 ]
+    [[ "$out" == *'Destination: BBBBBBBB-0000-0000-0000-000000000002 simulator'* ]]
+    [[ "$out" != *'iPhone 17'* ]]
+    [ ! -e "$TEST_DIR/xcrun-calls" ]
+}
+
+@test "--device-id for another device doesn't show the saved device's name" {
+    printf 'DEVICE_ID="DEV-A"\nDEVICE_NAME="My iPhone"\n' > .xcbrc
+    run "$XCB" build -s TestScheme -w Test.xcworkspace -d device --device-id DEV-X --dry-run
+    out="$(echo "$output" | strip_ansi)"
+    [ "$status" -eq 0 ]
+    [[ "$out" == *'Destination: DEV-X device'* ]]
+    [[ "$out" != *'My iPhone'* ]]
+}
+
 @test "select device --multiple saves the CoreDevice ID when there's no UDID" {
     BIN_DIR="$TEST_DIR/bin"
     mkdir -p "$BIN_DIR"
