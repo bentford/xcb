@@ -96,6 +96,44 @@ import Testing
             """).isEmpty)
     }
 
+    @Test func buildErrorsKeepOnlyWarningAndErrorLines() {
+        // xcbeautify --quiet output for a failed build
+        let summary = ErrorSummary.buildErrorLines(inFormatted: """
+            [App] Processing App-Info.plist
+            ❌ /Users/x/App/Foo.swift:22:19: cannot convert value of type 'String' to specified type 'Int'
+            20 | }
+            21 |
+            [App] Linking App
+            [x] ld: symbol(s) not found for architecture arm64
+            """)
+        #expect(summary.count == 2)
+        #expect(summary[0].contains("Foo.swift:22:19"))
+        #expect(summary[1].contains("ld: symbol(s) not found"))
+    }
+
+    @Test func buildErrorsShowEverythingWhenNoLineIsMarked() {
+        let summary = ErrorSummary.buildErrorLines(inFormatted: """
+            xcodebuild: error: Unable to find a destination matching the provided destination specifier:
+
+            \t\t{ id:BAD }
+            """)
+        #expect(summary == [
+            "xcodebuild: error: Unable to find a destination matching the provided destination specifier:",
+            "\t\t{ id:BAD }",
+        ])
+    }
+
+    @Test func buildErrorsShowEverythingWhenOnlyWarningsAreMarked() {
+        let summary = ErrorSummary.buildErrorLines(inFormatted: """
+            ⚠️  /Users/x/App/Foo.swift:12:9: 'foo()' is deprecated
+            xcodebuild: error: something xcbeautify doesn't recognize
+            """)
+        #expect(summary == [
+            "⚠️  /Users/x/App/Foo.swift:12:9: 'foo()' is deprecated",
+            "xcodebuild: error: something xcbeautify doesn't recognize",
+        ])
+    }
+
     @Test func dropsBlankLines() {
         #expect(ErrorSummary.nonBlankLines("\n  \nerror: one\n\t\nwarning: two\n") == ["error: one", "warning: two"])
     }

@@ -96,7 +96,7 @@ extension App {
             playSound(status)
             throw ExitCode(status)
         }
-        ErrorSummary.show(logPath: logPath)
+        ErrorSummary.show(logPath: logPath, kind: .warningsAndErrors)
         try? FileManager.default.removeItem(atPath: logPath)
         if options.quiet {
             echo("\(green)Build succeeded\(reset)")

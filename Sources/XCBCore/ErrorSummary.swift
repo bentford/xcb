@@ -28,18 +28,28 @@ enum ErrorSummary {
             .map(String.init)
     }
 
+    /// Summary lines for a failed build: its warning and error lines, or if xcbeautify marked
+    /// no error line (such as for an `xcodebuild: error:` it doesn't recognize), all of its
+    /// output, so the summary always includes what failed the build.
+    static func buildErrorLines(inFormatted text: String) -> [String] {
+        let issues = warningAndErrorLines(inFormatted: text)
+        let hasError = issues.contains { $0.hasPrefix("❌") || $0.hasPrefix("[x]") }
+        return hasError ? issues : nonBlankLines(text)
+    }
+
     enum Kind: Equatable {
-        /// Errors and warnings, for a failed build.
+        /// Warning and error lines, or everything if no error line is marked, for a failed build.
         case buildErrors
         /// Failing tests, for a test run where the build succeeded.
         case testFailures
-        /// Warning and error lines only, for a passing test run. The rest of
-        /// `xcbeautify --quiet`'s output would repeat the test output just printed.
+        /// Warning and error lines only, for a successful build or passing test run. The rest
+        /// of `xcbeautify --quiet`'s output would repeat the task and test lines just printed.
         case warningsAndErrors
     }
 
-    /// Which summary to show after `xcodebuild test`. xcodebuild exits 65 when tests fail
-    /// and with another non-zero status when the build fails.
+    /// Which summary to show after `xcodebuild test`. xcodebuild exits 65 when tests fail,
+    /// but also for many build failures, such as compile errors, which then get the test
+    /// failures summary (#39). Other non-zero statuses are build failures.
     static func kind(forTestStatus status: Int32) -> Kind {
         switch status {
         case 0: .warningsAndErrors
@@ -63,7 +73,8 @@ enum ErrorSummary {
             let formatted = Shell.capture(["xcbeautify", "--quiet", "--disable-logging"], stdinPath: logPath).output
             summary = warningAndErrorLines(inFormatted: formatted)
         case .buildErrors:
-            summary = nonBlankLines(Shell.capture(["xcbeautify", "--quiet"], stdinPath: logPath).output)
+            let formatted = Shell.capture(["xcbeautify", "--quiet", "--disable-logging"], stdinPath: logPath).output
+            summary = buildErrorLines(inFormatted: formatted)
         }
 
         guard !summary.isEmpty else { return }
