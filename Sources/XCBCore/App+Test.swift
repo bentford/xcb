@@ -145,7 +145,7 @@ extension App {
 
     /// xcodebuild exits 65 when tests fail; anything else non-zero is a build failure.
     private func reportTestStatus(_ status: Int32, logPath: String) {
-        ErrorSummary.show(logPath: logPath, includeTests: status == 65)
+        ErrorSummary.show(logPath: logPath, kind: ErrorSummary.kind(forTestStatus: status))
         try? FileManager.default.removeItem(atPath: logPath)
         switch status {
         case 0:
