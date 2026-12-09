@@ -45,6 +45,57 @@ import Testing
         #expect(ErrorSummary.testFailureLines(in: log).count == 50)
     }
 
+    @Test func warningsAndErrorsAfterPassingTestRun() {
+        #expect(ErrorSummary.kind(forTestStatus: 0) == .warningsAndErrors)
+    }
+
+    @Test func summaryKindAfterFailedTestRun() {
+        #expect(ErrorSummary.kind(forTestStatus: 65) == .testFailures)
+        #expect(ErrorSummary.kind(forTestStatus: 1) == .buildErrors)
+        #expect(ErrorSummary.kind(forTestStatus: 70) == .buildErrors)
+    }
+
+    @Test func keepsOnlyWarningAndErrorLinesFromFormattedOutput() {
+        // xcbeautify --quiet output for a passing test run with warnings and a script phase error
+        let formatted = """
+            [\u{1B}[36mApp\u{1B}[0m] \u{1B}[1mCompiling\u{1B}[0m Foo.swift
+            ⚠️  /Users/x/App/Foo.swift:12:9: \u{1B}[33mvariable 'x' was never used\u{1B}[0m
+                    let x = 1
+            \u{1B}[32m        ~~~~^\u{1B}[0m
+            ⚠️  /Users/x/App/Bar.swift:17:13: \u{1B}[33m'foo()' is deprecated\u{1B}[0m
+            15 |         let unused = 42
+            16 |         var neverMutated = "Hello"
+            ⚠️ \u{1B}[33mld: \u{1B}[0m\u{1B}[33mobject file was built for newer iOS version\u{1B}[0m
+            [!]  /Users/x/App/Info.plist: plist thing
+            [\u{1B}[36mApp\u{1B}[0m] \u{1B}[1mRunning script\u{1B}[0m Lint
+            ❌ \u{1B}[31merror: lint found 3 problems\u{1B}[0m
+            [x] error: no colors
+            Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+            Test run started.
+            Suite MyTests started
+                ⚠️  Test known() recorded a known issue at MyTests.swift:6:9
+            Suite MyTests passed after 0.004 seconds
+            Test Execute Succeeded
+            """
+        let summary = ErrorSummary.warningAndErrorLines(inFormatted: formatted)
+        #expect(summary.count == 6)
+        #expect(summary[0].contains("Foo.swift:12:9"))
+        #expect(summary[1].contains("Bar.swift:17:13"))
+        #expect(summary[2].contains("ld: "))
+        #expect(summary[3].contains("Info.plist"))
+        #expect(summary[4].contains("lint found 3 problems"))
+        #expect(summary[5].contains("no colors"))
+    }
+
+    @Test func noSummaryLinesFromCleanPassingRun() {
+        #expect(ErrorSummary.warningAndErrorLines(inFormatted: """
+            Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+            Test run started.
+            Suite MyTests passed after 0.004 seconds
+            Test Execute Succeeded
+            """).isEmpty)
+    }
+
     @Test func dropsBlankLines() {
         #expect(ErrorSummary.nonBlankLines("\n  \nerror: one\n\t\nwarning: two\n") == ["error: one", "warning: two"])
     }

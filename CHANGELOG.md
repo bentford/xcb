@@ -15,6 +15,7 @@ All notable changes to xcb are documented here. Versions follow [Semantic Versio
 
 ### Fixed
 
+- After a passing `test` or `test coverage` run, xcb printed a second copy of the test output between two rules ([#21](https://github.com/bentford/xcb/issues/21)). After a passing run the summary now lists only build warnings and errors, and doesn't appear when there are none.
 - `--simulator-id` showed the name and iOS version of the simulator saved in `.xcbrc` instead of the one passed ([#27](https://github.com/bentford/xcb/issues/27)). xcb now looks up the passed simulator's name with `simctl`, and shows its ID if `simctl` doesn't list it or with `--dry-run`. `--device-id` no longer shows the saved device's name for a different device; it shows the ID.
 
 ## [0.3.4]
