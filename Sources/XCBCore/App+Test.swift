@@ -78,7 +78,12 @@ extension App {
 
             let args = try testArguments(coverage: true, ["-resultBundlePath", xcresultPath] + selection)
             status = try runBeautified(args, logPath: logPath)
-            reportTestStatus(status, logPath: logPath)
+            if reportTestStatus(status, logPath: logPath) == .buildErrors && status == 65 {
+                // The build failed, so no tests ran and there's no coverage to report. Other
+                // failures, such as an interrupted run, may still have partial coverage.
+                playSound(status)
+                throw ExitCode(status)
+            }
         }
 
         // Extract and display coverage report
@@ -122,7 +127,7 @@ extension App {
             let logPath = buildLogPath()
             let status = try runBeautified(xcodebuild("build-for-testing", quiet: options.quiet, coverageFlag), logPath: logPath)
             if status != 0 {
-                reportTestStatus(status, logPath: logPath)
+                reportTestStatus(status, logPath: logPath, buildOnly: true)
                 playSound(status)
                 throw ExitCode(status)
             }
@@ -143,22 +148,29 @@ extension App {
             + ["-xctestrun", testRun, "-destination", destination] + extra
     }
 
-    /// xcodebuild exits 65 when tests fail; anything else non-zero is a build failure.
-    private func reportTestStatus(_ status: Int32, logPath: String) {
-        ErrorSummary.show(logPath: logPath, kind: ErrorSummary.kind(forTestStatus: status))
+    /// Shows the summary and result line for an xcodebuild run, and returns which kind of run
+    /// it was. `buildOnly` is for a `build-for-testing` run (see `ErrorSummary.kind`).
+    @discardableResult
+    private func reportTestStatus(_ status: Int32, logPath: String, buildOnly: Bool = false) -> ErrorSummary.Kind {
+        // Read the raw log at most once: `kind` needs it only for a 65, and `show` only for
+        // test failures, which are always a 65.
+        lazy var log = ErrorSummary.readLog(logPath)
+        let kind = ErrorSummary.kind(forTestStatus: status, buildOnly: buildOnly, log: log)
+        ErrorSummary.show(logPath: logPath, kind: kind, log: kind == .testFailures ? log : nil)
         try? FileManager.default.removeItem(atPath: logPath)
-        switch status {
-        case 0:
+        switch kind {
+        case .warningsAndErrors:
             if options.quiet {
                 echo("\(green)Tests passed\(reset)")
             }
-        case 65:
+        case .testFailures:
             echo()
             echo("\(red)❌ Tests failed\(reset)")
-        default:
+        case .buildErrors:
             echo()
             echo("\(red)❌ Build failed (exit code: \(status))\(reset)")
         }
+        return kind
     }
 
     private func loadCoverage(_ xcresultPath: String) -> CoverageReport? {
