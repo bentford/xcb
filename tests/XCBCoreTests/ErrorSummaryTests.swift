@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import XCBCore
 
@@ -32,6 +33,36 @@ import Testing
         #expect(failures[0].contains("XCTAssertEqual failed"))
     }
 
+    @Test func extractsXCTestFailuresWithUnknownLocation() {
+        let failures = ErrorSummary.testFailureLines(in: """
+            <unknown>:0: error: -[AppTests.FooTests testBar] : failed: caught "NSInvalidArgumentException"
+            Test Case '-[AppTests.FooTests testBar]' failed (0.001 seconds).
+            """)
+        #expect(failures.count == 1)
+        #expect(failures[0].contains("caught"))
+    }
+
+    @Test func extractsIndentedSwiftTestingFailures() {
+        #expect(ErrorSummary.testFailureLines(in: "  ✘ Test foo() failed after 0.001 seconds with 1 issue.").count == 1)
+    }
+
+    @Test func ignoresOtherCrossLines() {
+        // Such as from a lint script phase
+        #expect(ErrorSummary.testFailureLines(in: "✘ lint rule trailing_whitespace failed").isEmpty)
+    }
+
+    @Test func scriptPhaseCrossLineDoesNotHideBuildFailure() {
+        let log = "✘ lint rule trailing_whitespace failed\n" + Self.quietBuildFailedLog
+        #expect(ErrorSummary.kind(forTestStatus: 65, log: log) == .buildErrors)
+    }
+
+    @Test func recognizesEchoedSourceLines() {
+        #expect(ErrorSummary.isEchoedSource("16 |         let broken: Int = \"nope\""))
+        #expect(ErrorSummary.isEchoedSource("   |                           `- error: cannot convert"))
+        #expect(!ErrorSummary.isEchoedSource("<unknown>:0: error: -[A b] : failed"))
+        #expect(!ErrorSummary.isEchoedSource("✘ Test foo() failed"))
+    }
+
     @Test func noFailuresWhenTestsPass() {
         #expect(ErrorSummary.testFailureLines(in: """
             note: Build complete!
@@ -45,14 +76,146 @@ import Testing
         #expect(ErrorSummary.testFailureLines(in: log).count == 50)
     }
 
+    // Raw `xcodebuild test` log endings for a build that fails and for failing tests (#39),
+    // from WarnApp with a compile error added
+    static let buildFailedLog = """
+        /Users/x/App/Foo.swift:22:19: error: cannot convert value of type 'String' to specified type 'Int'
+        Test session results: /Users/x/Logs/Test/Test-App.xcresult
+
+        Testing failed:
+        \tCannot convert value of type 'String' to specified type 'Int'
+        \tTesting cancelled because the build failed.
+
+        ** TEST FAILED **
+
+
+        The following build commands failed:
+        \tSwiftCompile normal arm64 /Users/x/App/Foo.swift (in target 'App' from project 'App')
+        \tTesting workspace App with scheme App
+        (2 failures)
+        """
+    static let testsFailedLog = """
+        ✘ Test myFailingTest() recorded an issue at MyTests.swift:42:9: Expectation failed
+        Test session results: /Users/x/Logs/Test/Test-App.xcresult
+
+        ** TEST FAILED **
+        """
+
     @Test func warningsAndErrorsAfterPassingTestRun() {
-        #expect(ErrorSummary.kind(forTestStatus: 0) == .warningsAndErrors)
+        #expect(ErrorSummary.kind(forTestStatus: 0, log: "") == .warningsAndErrors)
+        #expect(ErrorSummary.kind(forTestStatus: 0, buildOnly: true, log: "") == .warningsAndErrors)
     }
 
     @Test func summaryKindAfterFailedTestRun() {
-        #expect(ErrorSummary.kind(forTestStatus: 65) == .testFailures)
-        #expect(ErrorSummary.kind(forTestStatus: 1) == .buildErrors)
-        #expect(ErrorSummary.kind(forTestStatus: 70) == .buildErrors)
+        #expect(ErrorSummary.kind(forTestStatus: 65, log: Self.testsFailedLog) == .testFailures)
+        #expect(ErrorSummary.kind(forTestStatus: 1, log: "") == .buildErrors)
+        #expect(ErrorSummary.kind(forTestStatus: 70, log: "") == .buildErrors)
+    }
+
+    @Test func buildErrorsWhenBuildFailsDuringTestRun() {
+        #expect(ErrorSummary.buildFailed(log: Self.buildFailedLog))
+        #expect(!ErrorSummary.buildFailed(log: Self.testsFailedLog))
+        #expect(ErrorSummary.kind(forTestStatus: 65, log: Self.buildFailedLog) == .buildErrors)
+    }
+
+    // Raw `xcodebuild test -quiet` log ending for a compile error: no build commands list
+    static let quietBuildFailedLog = """
+        /Users/x/App/Foo.swift:22:19: error: cannot convert value of type 'String' to specified type 'Int'
+        Testing failed:
+        \tCannot convert value of type 'String' to specified type 'Int'
+        \tTesting cancelled because the build failed.
+
+        ** TEST FAILED **
+        """
+
+    @Test func eitherMarkerMeansTheBuildFailed() {
+        #expect(ErrorSummary.kind(forTestStatus: 65, log: Self.quietBuildFailedLog) == .buildErrors)
+        #expect(ErrorSummary.buildFailed(log: "** TEST FAILED **\nThe following build commands failed:\n\tLd App\n(1 failure)"))
+    }
+
+    @Test func cancelledLineSettlesBuildFailureOverFailureLookingLines() {
+        // An Objective-C diagnostic that names a method looks like an XCTest failure
+        let log = "/Users/x/App/Foo.m:10:1: error: -[Foo bar] is unavailable\n" + Self.quietBuildFailedLog
+        #expect(ErrorSummary.kind(forTestStatus: 65, log: log) == .buildErrors)
+    }
+
+    @Test func cancelledLineOutsideTestingFailedBlockDoesNotCount() {
+        // Such as a test that prints a captured log, then the test host crashes
+        #expect(!ErrorSummary.buildFailed(log: """
+            Test log fixture:
+            \tTesting cancelled because the build failed.
+            Testing cancelled because the build failed.
+            ** TEST FAILED **
+            """))
+    }
+
+    @Test func blankLineInsideFailedCommandsListDoesNotEndIt() {
+        #expect(ErrorSummary.buildFailed(log: """
+            The following build commands failed:
+
+            \tSwiftCompile normal arm64 /Users/x/App/Foo.swift (in target 'App' from project 'App')
+            (1 failure)
+            """))
+    }
+
+    @Test func extractsSwiftTestingFailuresWithAPrefix() {
+        #expect(ErrorSummary.testFailureLines(in: "\u{1B}[31m✘ Test foo() recorded an issue at A.swift:1:1").count == 1)
+    }
+
+    @Test func failedCommandsListWithOnlyTestingIsNotABuildFailure() {
+        // Such as from a test host that crashed, if xcodebuild lists the test action alone
+        #expect(!ErrorSummary.buildFailed(log: """
+            ** TEST FAILED **
+
+            The following build commands failed:
+            \tTesting workspace App with scheme App
+            (1 failure)
+            Ld App
+            """))
+    }
+
+    @Test func echoedSourceLinesAreNotTestFailures() {
+        // The compiler echoes source lines under a diagnostic in the raw log
+        let log = """
+            /Users/x/App/Foo.swift:16:27: error: cannot convert value of type 'String' to specified type 'Int'
+            15 |         let label = "✘ Test foo() failed"
+            16 |         let broken: Int = "nope"
+            17 |         let selector = ": error: -[Foo bar]"
+            """ + "\n" + Self.buildFailedLog
+        #expect(ErrorSummary.testFailureLines(in: log).isEmpty)
+        #expect(ErrorSummary.kind(forTestStatus: 65, log: log) == .buildErrors)
+    }
+
+    @Test func markerInsideFailingTestOutputIsNotABuildFailure() {
+        let log = """
+            Test log parser started
+            The following build commands failed:
+            ✘ Test parsesLog() recorded an issue at ParserTests.swift:10:5: Expectation failed
+            ** TEST FAILED **
+            """
+        #expect(ErrorSummary.kind(forTestStatus: 65, log: log) == .testFailures)
+        #expect(!ErrorSummary.buildFailed(log: "note: The following build commands failed: is printed by xcodebuild"))
+    }
+
+    @Test func failedBuildForTestingIsAlwaysABuildFailure() {
+        #expect(ErrorSummary.kind(forTestStatus: 65, buildOnly: true, log: "") == .buildErrors)
+        #expect(ErrorSummary.kind(forTestStatus: 65, buildOnly: true, log: Self.testsFailedLog) == .buildErrors)
+    }
+
+    @Test func exit65WithNoMarkerIsTestFailures() {
+        // Such as a log that couldn't be read
+        #expect(ErrorSummary.kind(forTestStatus: 65, log: "") == .testFailures)
+    }
+
+    @Test func readsLogWithInvalidUTF8() throws {
+        let path = NSTemporaryDirectory() + "xcb-invalid-utf8-\(UUID().uuidString).log"
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        var data = Data("script output: ".utf8)
+        data.append(contentsOf: [0xFF, 0xFE, 0x0A])
+        data.append(Data(Self.buildFailedLog.utf8))
+        try data.write(to: URL(fileURLWithPath: path))
+        #expect(ErrorSummary.buildFailed(log: ErrorSummary.readLog(path)))
+        #expect(ErrorSummary.readLog(path + ".missing") == "")
     }
 
     @Test func keepsOnlyWarningAndErrorLinesFromFormattedOutput() {
