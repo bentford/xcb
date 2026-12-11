@@ -6,6 +6,11 @@ All notable changes to xcb are documented here. Versions follow [Semantic Versio
 
 ### Added
 
+- `xcb show` shows the settings xcb will use and where each comes from: `.xcbrc`, a flag, the default, or detected ([#30](https://github.com/bentford/xcb/issues/30)). `xcb show <target>` shows one, such as `xcb show simulator`. The targets are `workspace`, `scheme`, `destination`, `simulator`, `device`, `subsystem`, `package-updates`, `app-lookup` and `only-active-resources`.
+  - It checks that each setting still works: the workspace exists, the simulator hasn't been deleted, and the device is connected. Bare `xcb show` checks devices only when the destination is `device`, since that takes a few seconds.
+  - It shows the simulator's name and iOS version from `simctl`, names every simulator or device picked with `--multiple`, and finds the app's bundle ID for `log` from the last build. It never runs `xcodebuild`.
+  - Flags such as `-s` apply, so `xcb show -s Other` shows what `xcb build -s Other` would use.
+  - `xcb show <target>` exits with status 1 when the setting isn't set or is known not to work. If `simctl` or `devicectl` fails, it says so and exits 0. Bare `xcb show` always exits 0.
 - `build run` and `run` can install and launch on several simulators or several devices at once ([#34](https://github.com/bentford/xcb/issues/34)). Pick them with `xcb select simulator --multiple` or `xcb select device --multiple`. In the picker, Tab marks an item and Enter picks the marked ones. With piped input, enter a comma-separated list. xcb builds once, then installs and launches on every destination in parallel, and prints a summary for each.
   - One build runs on every destination of the same platform and architecture, whatever its iOS version. `select` and `build run` refuse destinations whose architectures differ.
   - Destinations older than the app's `MinimumOSVersion` are skipped, and so are disconnected devices and deleted simulators. xcb exits with status 1 if the app didn't launch on every destination.

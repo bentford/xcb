@@ -62,6 +62,29 @@ xcb select simulator
 xcb select subsystem
 ```
 
+To see the settings xcb will use, and where each comes from:
+
+```bash
+xcb show              # every setting
+xcb show simulator    # one setting: workspace, scheme, destination, simulator, device,
+                      # subsystem, package-updates, app-lookup, only-active-resources
+xcb show -s Other     # what xcb would use with these flags
+```
+
+```
+workspace              App.xcworkspace  (.xcbrc)
+scheme                 App  (.xcbrc)
+destination            simulator  (default)
+simulator              iPhone 17 (iOS 26.2)  (.xcbrc)
+                       + iPhone 16 (iOS 18.0)
+subsystem              com.example.app  (the app's bundle ID)
+...
+```
+
+`show` also checks that each setting still works: that the workspace exists, the simulator hasn't been deleted, and the device is connected. It names every simulator or device picked with `--multiple`, and finds the app's bundle ID, which `log` uses when no subsystem is saved, from the last build. It never runs `xcodebuild`, so it's quick. Bare `xcb show` checks devices only when the destination is `device`.
+
+`xcb show <target>` exits with status 1 when that setting isn't set or is known not to work, so you can check it before a build. If `simctl` or `devicectl` itself fails, `show` says so and exits 0, like `build` does.
+
 ## Examples
 
 ### Build

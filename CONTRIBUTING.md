@@ -54,6 +54,7 @@ Sources/XCBCore/             all the logic
   AppLocator.swift           finding the built .app in DerivedData (fast path)
   App+Test.swift             test, test coverage, purge
   App+Select.swift           select and setup (interactive pickers)
+  App+Show.swift             show (the settings xcb will use, and whether they work)
   App+Log.swift              log (simulator log streaming)
   Parsers.swift              xcodebuild / simctl / devicectl output parsing
   Coverage.swift             xccov report decoding and formatting
