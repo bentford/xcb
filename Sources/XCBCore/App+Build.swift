@@ -192,23 +192,18 @@ extension App {
     /// The bundle id is read from the app's Info.plist rather than build settings, so
     /// multi-target schemes (e.g. app + embedded framework) don't pick up a sibling's id.
     func resolveBuiltApp() -> BuiltApp? {
-        let workspace = URL(fileURLWithPath: options.workspace).standardizedFileURL.path
-        let platform = options.destinationType == "device" ? "iphoneos" : "iphonesimulator"
-        let locator = AppLocator(workspace: workspace, scheme: options.scheme, platform: platform)
-        let cache = AppPathCache()
-        let key = AppPathCache.key(workspace: workspace, scheme: options.scheme, platform: platform)
-
-        if options.fastAppLookup {
-            if let path = locator.locate() {
-                echo("\(blue)🔍 Found \(basename(path)) in DerivedData\(reset)")
-                return BuiltApp(path: path, bundleID: bundleIdentifier(ofApp: path))
-            }
-            if let path = cache.path(for: key, fingerprint: locator.fingerprint()) {
+        if options.fastAppLookup, let (app, from) = findBuiltAppQuickly() {
+            switch from {
+            case .derivedData:
+                echo("\(blue)🔍 Found \(basename(app.path)) in DerivedData\(reset)")
+            case .cache:
                 echo("\(blue)📌 Using the app path saved from an earlier build settings lookup\(reset)")
                 echo("\(blue)   Pass --no-fast-app-lookup to look it up again\(reset)")
-                return BuiltApp(path: path, bundleID: bundleIdentifier(ofApp: path))
             }
+            return app
         }
+
+        let (locator, cache, key) = appLookup()
 
         let reason = options.fastAppLookup ? "couldn't find the app in DerivedData" : "fast app lookup is off"
         echo("\(blue)🔍 Reading build settings (\(reason))...\(reset)")
@@ -218,6 +213,30 @@ extension App {
         let path = "\(product.directory)/\(product.name)"
         cache.store(path, for: key, fingerprint: locator.fingerprint())
         return BuiltApp(path: path, bundleID: bundleIdentifier(ofApp: path))
+    }
+
+    enum QuickAppSource { case derivedData, cache }
+
+    /// The built app from DerivedData or the saved path of an earlier build settings
+    /// lookup, without running xcodebuild. Nil if neither finds it. `simulator` looks for
+    /// the simulator build whatever the destination type.
+    func findBuiltAppQuickly(simulator: Bool = false) -> (BuiltApp, QuickAppSource)? {
+        let (locator, cache, key) = appLookup(simulator: simulator)
+        if let path = locator.locate() {
+            return (BuiltApp(path: path, bundleID: bundleIdentifier(ofApp: path)), .derivedData)
+        }
+        if let path = cache.path(for: key, fingerprint: locator.fingerprint()) {
+            return (BuiltApp(path: path, bundleID: bundleIdentifier(ofApp: path)), .cache)
+        }
+        return nil
+    }
+
+    private func appLookup(simulator: Bool = false) -> (AppLocator, AppPathCache, String) {
+        let workspace = URL(fileURLWithPath: options.workspace).standardizedFileURL.path
+        let platform = options.destinationType == "device" && !simulator ? "iphoneos" : "iphonesimulator"
+        let locator = AppLocator(workspace: workspace, scheme: options.scheme, platform: platform)
+        let key = AppPathCache.key(workspace: workspace, scheme: options.scheme, platform: platform)
+        return (locator, AppPathCache(), key)
     }
 
     private func bundleIdentifier(ofApp path: String) -> String? {

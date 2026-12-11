@@ -3,7 +3,7 @@ import Foundation
 enum Action: String {
     case select, setup, purge, clean, build
     case buildRun = "build-run"
-    case run, test, coverage, log
+    case run, test, coverage, log, show
 }
 
 enum SelectTarget: String {
@@ -28,6 +28,7 @@ struct Options {
 
     var action: Action = .build
     var selectTarget: SelectTarget?
+    var showTarget: ShowTarget?
     var lastResults = false
     var withoutBuilding = false
     var detailed = false
@@ -141,7 +142,7 @@ extension Options {
         var parsedAction: Action?
         if let first = args.first, !first.hasPrefix("-") {
             switch first {
-            case "build", "test", "run", "clean", "purge", "select", "setup", "log":
+            case "build", "test", "run", "clean", "purge", "select", "setup", "log", "show":
                 args.removeFirst()
                 parsedAction = Action(rawValue: first)
                 if let sub = args.first, !sub.hasPrefix("-") {
@@ -161,6 +162,11 @@ extension Options {
                         } else {
                             throw UsageError("Error: Unknown select sub-action '\(sub)'")
                         }
+                    case "show":
+                        guard let target = ShowTarget(rawValue: sub) else {
+                            throw UsageError("Error: Unknown show target '\(sub)'")
+                        }
+                        showTarget = target
                     default:
                         throw UsageError("Error: '\(first)' does not take a sub-action")
                     }
@@ -271,6 +277,10 @@ extension Options {
                                  Add --multiple to pick several for build run and run
           select subsystem       Set default log subsystem (blank uses the app's bundle ID)
           setup                  Select workspace, scheme, and destination
+          show [target]          Show the settings xcb will use and where each comes from,
+                                 checking that they still work. Targets:
+                                 workspace, scheme, destination, simulator, device, subsystem,
+                                 package-updates, app-lookup, only-active-resources
 
           clean                  Clean derived data for scheme
           build                  Build only
@@ -341,6 +351,8 @@ extension Options {
           xcb run -s MyApp
           xcb log -c Networking -c 'Auth*'
           xcb setup                       Interactive setup (workspace, scheme, destination)
+          xcb show                        Show the settings xcb will use
+          xcb show simulator              Check the simulator; exits 1 if it can't be used
           xcb purge --force
         """
     }

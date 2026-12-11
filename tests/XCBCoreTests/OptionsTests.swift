@@ -50,6 +50,27 @@ import Testing
         #expect(try parse("log --level \(level)").logLevel == level)
     }
 
+    @Test func parsesShowWithoutTarget() throws {
+        let options = try parse("show")
+        #expect(options.action == .show)
+        #expect(options.showTarget == nil)
+    }
+
+    @Test(arguments: ShowTarget.allCases)
+    func parsesShowTargets(target: ShowTarget) throws {
+        #expect(try parse("show \(target.rawValue)").showTarget == target)
+    }
+
+    @Test func rejectsUnknownShowTarget() {
+        #expect(throws: UsageError.self) { try parse("show bogus") }
+    }
+
+    @Test func showTakesFlags() throws {
+        let options = try parse("show scheme -s App")
+        #expect(options.showTarget == .scheme)
+        #expect(options.scheme == "App")
+    }
+
     @Test func mapsSelectSubsystem() throws {
         #expect(try parse("select subsystem").selectTarget == .subsystem)
     }
