@@ -76,6 +76,23 @@ import Testing
         #expect(profile.frames.first { $0.name == "main" }?.binary == "App")
     }
 
+    @Test func readsBacktracesNestedInTaggedBacktraces() throws {
+        // A stack seen before under a new tag: <tagged-backtrace> holding a <backtrace ref>,
+        // and one holding a new <backtrace id> that a later row refers to
+        let export = """
+        <?xml version="1.0"?>
+        <trace-query-result><node>
+        <row><sample-time>1000000</sample-time><thread id="1" fmt="Main Thread (0x1) (App, pid: 5)"/><weight id="2">1000000</weight><tagged-backtrace id="3"><backtrace id="4"><frame id="5" name="work()" addr="0x1"><binary id="6" name="App" path="/x/App.app/App"/></frame><frame id="7" name="main" addr="0x2"><binary ref="6"/></frame></backtrace></tagged-backtrace></row>
+        <row><sample-time>2000000</sample-time><thread ref="1"/><weight ref="2"/><tagged-backtrace id="8"><backtrace ref="4"/></tagged-backtrace></row>
+        <row><sample-time>3000000</sample-time><thread ref="1"/><weight ref="2"/><backtrace ref="4"/></row>
+        <row><sample-time>4000000</sample-time><thread ref="1"/><weight ref="2"/><tagged-backtrace ref="8"/></row>
+        </node></trace-query-result>
+        """
+        let profile = try #require(TimeProfile.parse(Data(export.utf8)))
+        #expect(profile.samples.count == 4)
+        #expect(profile.samples.allSatisfy { $0.stack.map { profile.frames[$0].name } == ["work()", "main"] })
+    }
+
     @Test func rejectsNonXML() {
         #expect(TimeProfile.parse(Data("not xml <".utf8)) == nil)
     }

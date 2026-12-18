@@ -98,7 +98,9 @@ private final class ProfileReader: NSObject, XMLParserDelegate {
     private var thread = ""
     private var weight: Int64 = 1_000_000
     private var stack: [Int]?
-    private var backtraceID: String?
+    /// Backtrace elements being read: the id to save each under, where its frames start in
+    /// `stack`, and its depth. Usually one, but a backtrace can hold another.
+    private var openBacktraces: [(id: String?, start: Int, depth: Int)] = []
 
     // A frame being read: its id, name and binary
     private var frame: (id: String, name: String, binary: (name: String, path: String)?)?
@@ -114,7 +116,7 @@ private final class ProfileReader: NSObject, XMLParserDelegate {
 
         if name == "row" {
             rowDepth = depth
-            (time, thread, weight, stack, backtraceID) = (0, "", 1_000_000, nil, nil)
+            (time, thread, weight, stack, openBacktraces) = (0, "", 1_000_000, nil, [])
             return
         }
         guard let rowDepth else { return }
@@ -133,11 +135,12 @@ private final class ProfileReader: NSObject, XMLParserDelegate {
                 if let id { threads[id] = thread }
             }
         case "tagged-backtrace", "backtrace":
-            guard isColumn else { break }
+            // The row's backtrace, or one inside it
+            if isColumn { stack = [] } else if stack == nil { break }
             if let ref {
-                stack = backtraces[ref] ?? []
+                stack? += backtraces[ref] ?? []
             } else {
-                (stack, backtraceID) = ([], id)
+                openBacktraces.append((id, stack?.count ?? 0, depth))
             }
         case "frame":
             guard stack != nil else { break }
@@ -192,8 +195,9 @@ private final class ProfileReader: NSObject, XMLParserDelegate {
             stack?.append(index)
             frame = nil
         case "tagged-backtrace", "backtrace":
-            if let backtraceID, let stack { backtraces[backtraceID] = stack }
-            backtraceID = nil
+            guard let open = openBacktraces.last, open.depth == depth else { break }
+            openBacktraces.removeLast()
+            if let id = open.id, let stack { backtraces[id] = Array(stack[open.start...]) }
         case "row":
             if let stack, !stack.isEmpty {
                 profile.samples.append(.init(time: time, thread: thread, weight: weight, stack: stack))

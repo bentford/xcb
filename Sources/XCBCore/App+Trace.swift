@@ -31,7 +31,7 @@ extension App {
         try validateDestination()
 
         let simulatorID = options.simulatorID
-        let tracePath = "\(Self.traceDirectory)/\(options.scheme.replacingOccurrences(of: "/", with: "-"))-\(timestamp()).trace"
+        let tracePath = "\(Self.traceDirectory)/\(Self.traceFileStem(options.scheme))-\(timestamp()).trace"
         func record(_ target: [String]) -> [String] {
             var args = ["xcrun", "xctrace", "record", "--template", Self.traceTemplate, "--device", simulatorID]
             if !options.traceDuration.isEmpty {
@@ -85,11 +85,22 @@ extension App {
             let status = Shell.runPassingInterrupt(record(options.fromLaunch ? ["--launch", "--", app.path] : ["--attach", executable]))
             echo("")
 
-            // xctrace exits 0 when it records, even after warnings, and saves a trace even when
-            // the recording fails (status 2), such as when another recording holds the profiler
-            guard status == 0, FileManager.default.fileExists(atPath: tracePath) else {
+            // xctrace exits 0 when it records, even after warnings. When the recording fails
+            // (status 2), such as when another recording holds the profiler, it still saves a
+            // trace, but not when it can't find the app. A failed or killed recording's trace
+            // can't be read, so remove it, or `trace report` would pick it as the latest.
+            let saved = FileManager.default.fileExists(atPath: tracePath)
+            if status != 0 {
+                try? FileManager.default.removeItem(atPath: tracePath)
+            }
+            if status == 128 + SIGKILL {
+                echo("\(red)Error: Stopped the recording without saving it\(reset)")
+                playSound(1)
+                throw ExitCode(status)
+            }
+            guard status == 0, saved else {
                 echo("\(red)Error: The recording failed (xctrace exit status \(status))\(reset)")
-                if !options.fromLaunch && !FileManager.default.fileExists(atPath: tracePath) {
+                if !options.fromLaunch && !saved {
                     echo("\(yellow)Tip: Is \(executable) running? Run 'xcb run' first, or pass --from-launch\(reset)")
                 } else {
                     echo("\(yellow)Tip: Only one recording can run at a time. Close Instruments, or stop other xctrace recordings ('pgrep -l xctrace' lists them)\(reset)")
@@ -178,11 +189,26 @@ extension App {
     /// The most recent trace in `traceDirectory`, for the scheme when one is set.
     func latestTrace() -> String? {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: Self.traceDirectory)) ?? []
-        let prefix = options.scheme.isEmpty ? "" : "\(options.scheme.replacingOccurrences(of: "/", with: "-"))-"
         return names
-            .filter { $0.hasSuffix(".trace") && $0.hasPrefix(prefix) }
+            .filter { Self.isTrace($0, forScheme: options.scheme) }
             .map { "\(Self.traceDirectory)/\($0)" }
             .max { (modificationDate($0) ?? .distantPast) < (modificationDate($1) ?? .distantPast) }
+    }
+
+    /// The scheme as it appears in trace file names, since `/` can't be in a file name.
+    static func traceFileStem(_ scheme: String) -> String {
+        scheme.replacingOccurrences(of: "/", with: "-")
+    }
+
+    /// Whether `name` is a trace `trace` saved for `scheme`: `<scheme>-YYYYMMDD_HHMMSS.trace`,
+    /// so scheme `App` doesn't match `App-Widgets-….trace`. Any trace when `scheme` is empty.
+    static func isTrace(_ name: String, forScheme scheme: String) -> Bool {
+        guard name.hasSuffix(".trace") else { return false }
+        if scheme.isEmpty { return true }
+        let prefix = "\(traceFileStem(scheme))-"
+        guard name.hasPrefix(prefix) else { return false }
+        let stamp = name.dropFirst(prefix.count).dropLast(".trace".count)
+        return stamp.count == 15 && stamp.enumerated().allSatisfy { $0 == 8 ? $1 == "_" : $1.isASCIIDigit }
     }
 
     /// The process name xctrace attaches to: the app's CFBundleExecutable.

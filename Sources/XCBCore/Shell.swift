@@ -1,8 +1,26 @@
 import Foundation
 
-/// The command `Shell.runPassingInterrupt` sends SIGINT to. A global, since the signal
-/// handler is a C function and can't capture anything.
+// State for `Shell.runPassingInterrupt`'s signal handler. Globals, since the handler is
+// a C function and can't capture anything.
+
+/// The command to pass signals to, once it has started.
 nonisolated(unsafe) private var interruptTarget: pid_t = 0
+/// How many signals have arrived while the command runs.
+nonisolated(unsafe) private var interruptCount: Int32 = 0
+/// A signal arrived before the command had started, so it still needs sending.
+nonisolated(unsafe) private var interruptPending = false
+
+/// Sends the command SIGINT for the first signal and SIGKILL for any after it, so a
+/// command that doesn't stop on SIGINT can still be stopped. Only async-signal-safe calls.
+private func passInterrupt(_ target: pid_t) {
+    if interruptCount > 1 {
+        kill(target, SIGKILL)
+    } else {
+        kill(target, SIGINT)
+        let message: StaticString = "\nStopping... press Ctrl+C again to force it to stop\n"
+        write(STDERR_FILENO, message.utf8Start, message.utf8CodeUnitCount)
+    }
+}
 
 /// Runs external commands. Commands are resolved on PATH via /usr/bin/env.
 enum Shell {
@@ -45,14 +63,23 @@ enum Shell {
     /// that stops cleanly on SIGINT (like `xctrace record`) can finish and xcb carries on.
     /// `Process` starts the command in its own process group, so the terminal's SIGINT
     /// only reaches xcb, which sends it on. SIGTERM and SIGHUP (the terminal closing) are
-    /// sent on as SIGINT too, so the command isn't left running without xcb.
+    /// passed on too, so the command isn't left running without xcb. A second signal kills
+    /// the command, in case it doesn't stop on the first. Returns the command's exit status,
+    /// or 128 + the signal if a signal ended it, as shells do.
     @discardableResult
     static func runPassingInterrupt(_ args: [String]) -> Int32 {
         let p = process(args)
+        (interruptTarget, interruptCount, interruptPending) = (0, 0, false)
         let signals = [SIGINT, SIGTERM, SIGHUP]
         for number in signals {
             signal(number) { _ in
-                if interruptTarget > 0 { kill(interruptTarget, SIGINT) }
+                interruptCount += 1
+                let target = interruptTarget
+                if target > 0 {
+                    passInterrupt(target)
+                } else {
+                    interruptPending = true
+                }
             }
         }
         defer {
@@ -64,9 +91,13 @@ enum Shell {
         } catch {
             return 127
         }
+        // From here the handler passes signals on itself; send any that came while starting
         interruptTarget = p.processIdentifier
+        if interruptPending {
+            passInterrupt(p.processIdentifier)
+        }
         p.waitUntilExit()
-        return p.terminationStatus
+        return p.terminationReason == .uncaughtSignal ? 128 + p.terminationStatus : p.terminationStatus
     }
 
     /// Run and capture stdout (plus stderr when `mergeStderr`; otherwise stderr is discarded).
