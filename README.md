@@ -238,30 +238,19 @@ xcb trace --duration 10s
 # Launch the app under the profiler, to include startup
 xcb trace --from-launch --duration 5s
 
-# Summarize the latest trace again, with a different view
+# Summarize the latest trace for the scheme again, without recording
+xcb trace report
+
+# Summarize it with a different view
 xcb trace report --include-system --top 40
 
 # Print the report as JSON, e.g. for an agent or jq
 xcb trace report --json
 ```
 
-`trace` records with Instruments' Time Profiler through `xctrace`, then prints a summary of where the app spent its time:
+`trace` records with Instruments' Time Profiler through `xctrace`, then prints a summary of where the app spent its time: CPU time by thread, the heaviest functions, a call tree, and stretches when the main thread was busy long enough to hang. By default it attaches to the app running on the selected simulator; `--from-launch` launches it instead. The report shows only the app's own functions unless you pass `--include-system`.
 
-- **Threads**: CPU time on each thread.
-- **Heaviest functions, self time**: the functions whose own code ran the most.
-- **Heaviest functions, total time**: the functions that ran the most, counting the functions they called.
-- **Call tree**: the time down each path from each thread's start, leaving out branches under 1% of the samples.
-- **Main thread busy for 250 ms or more**: each stretch when the main thread ran without a break, which is long enough to be a hang.
-
-By default the report shows only the app's own functions, from the app and the frameworks inside it. Time spent in system code counts toward the app function that called it, so a slow `JSONDecoder` call shows up under the function that made it. Samples with no app function at all are counted as `System code in <library>`. Pass `--include-system` to show every function. `--top` sets how many functions each list shows (default 20).
-
-By default `trace` attaches to the app, which must already be running on a booted simulator (`xcb build run` or `xcb run` starts it). Start the recording, then do the slow thing in the app. `--from-launch` launches the last built app under the profiler instead, so the recording starts when the app does, and boots the simulator if needed. Without `--duration`, recording goes on until you press Ctrl+C, which stops and saves it. If it doesn't stop, press Ctrl+C again to end it without saving. `--duration` takes `ms`, `s`, `m` or `h`. A bare number means seconds.
-
-Traces are saved in `/tmp/xcb-traces`, named after the scheme, and `xcb purge traces` removes them. `xcb trace report` summarizes the latest one for the scheme again without recording, or the `.trace` you name, so you can change `--include-system` or `--top` without profiling again. A trace also opens in Instruments: `open /tmp/xcb-traces/<name>.trace`.
-
-With `--json`, stdout holds only the JSON report, and progress lines and `xctrace`'s own output go to stderr, so `xcb trace --json > profile.json` saves just the report.
-
-`trace` only supports simulators for now. Timings on a simulator come from the Mac's CPU, so use them to find what's slow, not to measure how fast it will be on a device. Profile a Debug build to see your functions' names. Release builds can inline small functions, so their time shows up in the function that called them.
+See [Profiling with Time Profiler](docs/profiling.md) for an example report, what each section means, reading saved traces again, the JSON output, and limits.
 
 ### Clean Up Temporary Files
 
