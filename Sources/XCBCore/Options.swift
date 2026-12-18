@@ -3,7 +3,8 @@ import Foundation
 enum Action: String {
     case select, setup, purge, clean, build
     case buildRun = "build-run"
-    case run, test, coverage, log, show
+    case run, test, coverage, log, show, trace
+    case traceReport = "trace-report"
 }
 
 enum SelectTarget: String {
@@ -54,6 +55,18 @@ struct Options {
     var multiple = false
     var categories: [String] = []
     var logLevel = "debug"
+    /// `trace report`: the .trace to summarize (default: the latest one xcb recorded).
+    var tracePath = ""
+    /// `trace`: how long to record, as xctrace's --time-limit (e.g. 10s). Empty: until Ctrl+C.
+    var traceDuration = ""
+    /// `trace`: launch the app under the profiler instead of attaching to it.
+    var fromLaunch = false
+    /// `trace`, `trace report`: the report as JSON.
+    var json = false
+    /// `trace`, `trace report`: show system functions too.
+    var includeSystem = false
+    /// `trace`, `trace report`: how many of the heaviest functions to list (default 20).
+    var top: Int?
 
     /// An on/off `.xcbrc` value: 1/true/yes/on or 0/false/no/off, any case. Nil for anything
     /// else, so a typo keeps the default.
@@ -122,7 +135,7 @@ struct Options {
         if !(legacyName + legacyOS).isEmpty && simulatorID.isEmpty {
             echo("\(yellow)Note: Your .xcbrc uses the old IPHONE_NAME/OS_VERSION format.\(reset)")
             echo("\(yellow)Run 'xcb select simulator' to update your config.\(reset)")
-            echo()
+            echo("")
         }
     }
 }
@@ -142,7 +155,7 @@ extension Options {
         var parsedAction: Action?
         if let first = args.first, !first.hasPrefix("-") {
             switch first {
-            case "build", "test", "run", "clean", "purge", "select", "setup", "log", "show":
+            case "build", "test", "run", "clean", "purge", "select", "setup", "log", "show", "trace":
                 args.removeFirst()
                 parsedAction = Action(rawValue: first)
                 if let sub = args.first, !sub.hasPrefix("-") {
@@ -167,6 +180,13 @@ extension Options {
                             throw UsageError("Error: Unknown show target '\(sub)'")
                         }
                         showTarget = target
+                    case "trace":
+                        guard sub == "report" else { throw UsageError("Error: Unknown trace sub-action '\(sub)'") }
+                        parsedAction = .traceReport
+                        if let path = args.first, !path.hasPrefix("-") {
+                            args.removeFirst()
+                            tracePath = path
+                        }
                     default:
                         throw UsageError("Error: '\(first)' does not take a sub-action")
                     }
@@ -234,6 +254,14 @@ extension Options {
             case "--only-active-resources": (onlyActiveResources, onlyActiveResourcesFromConfig) = (true, false)
             case "--no-only-active-resources": (onlyActiveResources, onlyActiveResourcesFromConfig) = (false, false)
             case "--multiple": multiple = true
+            case "--from-launch": fromLaunch = true
+            case "--duration": traceDuration = try Self.traceDuration(value())
+            case "--json": json = true
+            case "--include-system": includeSystem = true
+            case "--top":
+                let raw = try value()
+                guard let count = Int(raw), count > 0 else { throw UsageError("Error: --top must be a positive number") }
+                top = count
             case "--only-testing", "--only": onlyTesting.append(try value())  // --only: old name
             case "--skip-testing": skipTesting.append(try value())
             case _ where flag.hasPrefix("--only-testing:"): onlyTesting.append(try attachedValue())
@@ -249,6 +277,24 @@ extension Options {
         if multiple && !(action == .select && [.simulator, .device, .destination].contains(selectTarget)) {
             throw UsageError("Error: --multiple only works with 'select simulator', 'select device', or 'select destination'")
         }
+        let traces = [.trace, .traceReport].contains(action)
+        for (flag, used) in [("--json", json), ("--include-system", includeSystem), ("--top", top != nil)] where used && !traces {
+            throw UsageError("Error: \(flag) only works with 'trace' and 'trace report'")
+        }
+        for (flag, used) in [("--from-launch", fromLaunch), ("--duration", !traceDuration.isEmpty)] where used && action != .trace {
+            throw UsageError("Error: \(flag) only works with 'trace'")
+        }
+    }
+
+    /// Checks a `--duration` value: a whole number with ms, s, m or h, as xctrace's
+    /// --time-limit takes it. A bare number means seconds.
+    static func traceDuration(_ value: String) throws -> String {
+        let unit = ["ms", "s", "m", "h"].first { value.hasSuffix($0) } ?? ""
+        let number = value.dropLast(unit.count)
+        guard number.allSatisfy(\.isASCIIDigit), let amount = Int(number), amount > 0 else {
+            throw UsageError("Error: --duration must be a number with ms, s, m or h, e.g. 10s")
+        }
+        return unit.isEmpty ? "\(value)s" : value
     }
 
     /// `--only-active-resources` state for the help text.
@@ -292,6 +338,10 @@ extension Options {
 
           log                    Stream the app's debug logs from the simulator
 
+          trace                  Profile the running app on the simulator with Time Profiler,
+                                 then print a summary (stop with Ctrl+C or --duration)
+          trace report [file]    Summarize a .trace again (default: the latest one xcb recorded)
+
           purge                  Remove coverage files from /tmp
 
         Options:
@@ -325,6 +375,11 @@ extension Options {
                                  Applies to build too, so build then run matches build run
                                  Save with ONLY_ACTIVE_RESOURCES="0" or "1" in .xcbrc
           --multiple             Pick several simulators or devices (select simulator, device, or destination)
+          --from-launch          Launch the app under the profiler, to include startup (trace)
+          --duration <time>      Stop recording after this long, e.g. 500ms, 10s, 2m (trace)
+          --json                 Print the report as JSON (trace, trace report)
+          --include-system       Show system functions, not just the app's (trace, trace report)
+          --top <n>              How many of the heaviest functions to list (trace, trace report, default: 20)
           --filter <text>        Filter by text (select scheme, test coverage)
           --filter-scheme        Filter coverage targets by scheme name
           --dry-run              Show the command without running it
@@ -350,6 +405,9 @@ extension Options {
           xcb build run -s MyApp
           xcb run -s MyApp
           xcb log -c Networking -c 'Auth*'
+          xcb trace --duration 10s        Profile the running app for 10 seconds
+          xcb trace --from-launch --json  Profile app startup; print the report as JSON
+          xcb trace report --include-system
           xcb setup                       Interactive setup (workspace, scheme, destination)
           xcb show                        Show the settings xcb will use
           xcb show simulator              Check the simulator; exits 1 if it can't be used
@@ -369,4 +427,8 @@ extension String {
         guard let index = firstIndex(of: separator) else { return (self, "") }
         return (String(self[..<index]), String(self[self.index(after: index)...]))
     }
+}
+
+extension Character {
+    var isASCIIDigit: Bool { isASCII && isNumber }
 }

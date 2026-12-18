@@ -33,6 +33,7 @@ xcb --version           # print the installed version
 - **Formatted Output** — Pipes xcodebuild through [xcbeautify](https://github.com/cpisciotta/xcbeautify) for readable build and test output
 - **Simulator Management** — Auto-boots simulators, installs and launches your app
 - **Simulator Logs** — Stream your app's debug logs from the simulator, filtered by subsystem and category
+- **Profiling** — Record the app with Time Profiler and get a short text or JSON summary you can read or hand to an agent
 - **Device Support** — Build and run on physical devices via `devicectl`
 - **Dry Run** — Preview the exact `xcodebuild` commands before executing
 
@@ -225,6 +226,43 @@ xcb log --subsystem com.example.analytics
 
 A category without `*` must match exactly. A category with `*` is matched as a wildcard pattern, where `*` matches any run of characters. Matching is case-sensitive. Quote wildcard categories (`'Auth*'`) so your shell doesn't expand them as file names. xcb escapes quotes and backslashes in the values you pass, so they can't break the log filter.
 
+### Profile with Time Profiler
+
+```bash
+# Profile the app running on the selected simulator; press Ctrl+C to stop
+xcb trace
+
+# Record for 10 seconds, then print the report
+xcb trace --duration 10s
+
+# Launch the app under the profiler, to include startup
+xcb trace --from-launch --duration 5s
+
+# Summarize the latest trace again, with a different view
+xcb trace report --include-system --top 40
+
+# Print the report as JSON, e.g. for an agent or jq
+xcb trace report --json
+```
+
+`trace` records with Instruments' Time Profiler through `xctrace`, then prints a summary of where the app spent its time:
+
+- **Threads**: CPU time on each thread.
+- **Heaviest functions, self time**: the functions whose own code ran the most.
+- **Heaviest functions, total time**: the functions that ran the most, counting the functions they called.
+- **Call tree**: the time down each path from each thread's start, leaving out branches under 1% of the samples.
+- **Main thread busy for 250 ms or more**: each stretch when the main thread ran without a break, which is long enough to be a hang.
+
+By default the report shows only the app's own functions, from the app and the frameworks inside it. Time spent in system code counts toward the app function that called it, so a slow `JSONDecoder` call shows up under the function that made it. Samples with no app function at all are counted as `System code in <library>`. Pass `--include-system` to show every function. `--top` sets how many functions each list shows (default 20).
+
+By default `trace` attaches to the app, which must already be running on a booted simulator (`xcb build run` or `xcb run` starts it). Start the recording, then do the slow thing in the app. `--from-launch` launches the last built app under the profiler instead, so the recording starts when the app does, and boots the simulator if needed. Without `--duration`, recording goes on until you press Ctrl+C. `--duration` takes `ms`, `s`, `m` or `h`. A bare number means seconds.
+
+Traces are saved in `/tmp/xcb-traces`, named after the scheme. `xcb trace report` summarizes the latest one for the scheme again without recording, or the `.trace` you name, so you can change `--include-system` or `--top` without profiling again. A trace also opens in Instruments: `open /tmp/xcb-traces/<name>.trace`.
+
+With `--json`, stdout holds only the JSON report, and progress lines and `xctrace`'s own output go to stderr, so `xcb trace --json > profile.json` saves just the report.
+
+`trace` only supports simulators for now. Timings on a simulator come from the Mac's CPU, so use them to find what's slow, not to measure how fast it will be on a device. Profile a Debug build to see your functions' names. Release builds can inline small functions, so their time shows up in the function that called them.
+
 ### Cleanup Coverage Files
 
 ```bash
@@ -312,6 +350,8 @@ Command-line flags (`-s`, `-w`, `--simulator-id`, etc.) override these defaults 
 | `xcb test` | Run tests |
 | `xcb test coverage` | Run tests with coverage report |
 | `xcb log` | Stream the app's debug logs from the simulator |
+| `xcb trace` | Profile the running app with Time Profiler and print a summary |
+| `xcb trace report [file]` | Summarize a trace again (default: the latest one for the scheme) |
 | `xcb purge` | Remove coverage files from /tmp |
 
 ### Flags
@@ -326,6 +366,11 @@ Command-line flags (`-s`, `-w`, `--simulator-id`, etc.) override these defaults 
 | `--subsystem` | Log subsystem (defaults to the app's bundle ID) |
 | `-c`, `--category` | Log category, repeatable; `*` wildcards allowed |
 | `--level` | Log level: `default`, `info`, or `debug` (default: `debug`) |
+| `--from-launch` | Launch the app under the profiler instead of attaching to it (`trace`) |
+| `--duration` | Stop recording after this long, e.g. `500ms`, `10s`, `2m` (`trace`) |
+| `--json` | Print the report as JSON (`trace`, `trace report`) |
+| `--include-system` | Show system functions in the report, not just the app's (`trace`, `trace report`) |
+| `--top` | How many of the heaviest functions to list (`trace`, `trace report`; default: 20) |
 | `--only-testing` | Run only these tests (`Target[/Class[/method]]`), repeatable (formerly `--only`) |
 | `--skip-testing` | Run all tests except these (`Target[/Class[/method]]`), repeatable |
 | `--detailed` | Show file-level coverage breakdown |

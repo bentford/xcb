@@ -56,6 +56,8 @@ Sources/XCBCore/             all the logic
   App+Select.swift           select and setup (interactive pickers)
   App+Show.swift             show (the settings xcb will use, and whether they work)
   App+Log.swift              log (simulator log streaming)
+  App+Trace.swift            trace, trace report (recording with xctrace)
+  TimeProfile.swift          Time Profiler export parsing, summary and report formatting
   Parsers.swift              xcodebuild / simctl / devicectl output parsing
   Coverage.swift             xccov report decoding and formatting
   ConfigFile.swift           .xcbrc reading and writing

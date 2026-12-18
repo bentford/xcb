@@ -34,12 +34,12 @@ enum Updater {
             return
         }
         if runningPath != expectedPath {
-            echo()
+            echo("")
             echo("Warning: running xcb is at \(runningPath)")
             echo("         but the installer writes to \(expectedPath)")
             echo("         Updating will create a second copy at \(expectedPath)")
             echo("         instead of upgrading the one currently on your PATH.")
-            echo()
+            echo("")
         }
         if dryRun {
             echo("Would update xcb \(xcbVersion) -> \(remoteVersion)")

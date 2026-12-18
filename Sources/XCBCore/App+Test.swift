@@ -57,7 +57,7 @@ extension App {
 
         guard coverage else {
             let logPath = buildLogPath()
-            echo()
+            echo("")
             let status = try runBeautified(try testArguments(coverage: false, selection), logPath: logPath)
             reportTestStatus(status, logPath: logPath)
             playSound(status)
@@ -74,7 +74,7 @@ extension App {
             xcresultPath = "/tmp/\(options.scheme)-Coverage-\(stamp).xcresult"
             let logPath = buildLogPath(stamp)
             echo("   xcresult: \(xcresultPath)")
-            echo()
+            echo("")
 
             let args = try testArguments(coverage: true, ["-resultBundlePath", xcresultPath] + selection)
             status = try runBeautified(args, logPath: logPath)
@@ -87,7 +87,7 @@ extension App {
         }
 
         // Extract and display coverage report
-        echo()
+        echo("")
         if let report = loadCoverage(xcresultPath) {
             let filter = options.filterScheme ? options.scheme : options.filter
             CoverageFormatter.summary(report, xcresultPath: xcresultPath, modified: modificationDate(xcresultPath), filter: filter)
@@ -101,7 +101,7 @@ extension App {
             if reusesResults { throw ExitCode(1) }
         }
 
-        echo()
+        echo("")
         echo("\(cyan)📁 Full results:\(reset) \(xcresultPath)")
         echo("\(cyan)   View in Xcode:\(reset) open \(xcresultPath)")
         if reusesResults { return }
@@ -143,7 +143,7 @@ extension App {
             return xcodebuild("test-without-building", quiet: options.quiet, coverageFlag + extra)
         }
         echo("   Test run: \(basename(testRun))")
-        echo()
+        echo("")
         return ["xcodebuild", "test-without-building"] + (options.quiet ? ["-quiet"] : [])
             + ["-xctestrun", testRun, "-destination", destination] + extra
     }
@@ -164,10 +164,10 @@ extension App {
                 echo("\(green)Tests passed\(reset)")
             }
         case .testFailures:
-            echo()
+            echo("")
             echo("\(red)❌ Tests failed\(reset)")
         case .buildErrors:
-            echo()
+            echo("")
             echo("\(red)❌ Build failed (exit code: \(status))\(reset)")
         }
         return kind
@@ -235,16 +235,16 @@ extension App {
         echo(rule)
         echo("\(bold)🗑  PURGE .xcresult bundles from /tmp\(reset)")
         echo(rule)
-        echo()
+        echo("")
 
         for result in results {
             let size = Shell.capture(["du", "-sh", result]).output.split(whereSeparator: \.isWhitespace).first ?? "?"
             echo("  \(yellow)→\(reset) \(basename(result))  \(cyan)(\(size))\(reset)")
         }
 
-        echo()
+        echo("")
         echo("  Found \(bold)\(results.count)\(reset) bundle(s)")
-        echo()
+        echo("")
 
         if !options.force {
             echo("\(yellow)Remove all of the above? [y/N]\(reset) ", terminator: "")

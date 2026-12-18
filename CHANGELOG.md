@@ -2,6 +2,16 @@
 
 All notable changes to xcb are documented here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- `xcb trace` profiles the app on the simulator with Instruments' Time Profiler and prints a short summary for you or an agent to read ([#26](https://github.com/bentford/xcb/issues/26)). It lists CPU time by thread, the heaviest functions by self time and by total time, a call tree with branches under 1% left out, and each stretch of 250 ms or more when the main thread was busy.
+  - By default it attaches to the running app. `--from-launch` launches the last built app under the profiler, to include startup. It records until Ctrl+C, or for as long as `--duration` says.
+  - The report shows the app's own functions, and time in system code counts toward the app function that called it. `--include-system` shows every function. `--top` sets how many functions each list shows (default 20).
+  - `--json` prints the report as JSON, with only the JSON on stdout.
+  - Traces are saved in `/tmp/xcb-traces`. `xcb trace report [file]` summarizes the latest trace for the scheme again, or the one named, without recording.
+
 ## [0.3.5]
 
 ### Added

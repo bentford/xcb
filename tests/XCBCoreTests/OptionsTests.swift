@@ -18,6 +18,8 @@ import Testing
         ("purge", .purge),
         ("setup", .setup),
         ("log", .log),
+        ("trace", .trace),
+        ("trace report", .traceReport),
     ])
     func mapsActionsAndSubActions(args: String, expected: Action) throws {
         #expect(try parse(args).action == expected)
@@ -221,6 +223,47 @@ import Testing
 
     @Test(arguments: ["build --multiple", "select scheme --multiple"])
     func rejectsMultipleOutsideDestinationPickers(args: String) {
+        #expect(throws: UsageError.self) { try parse(args) }
+    }
+
+    @Test func parsesTraceFlags() throws {
+        let options = try parse("trace --from-launch --duration 500ms --json --include-system --top 5")
+        #expect(options.action == .trace)
+        #expect(options.fromLaunch && options.json && options.includeSystem)
+        #expect(options.traceDuration == "500ms")
+        #expect(options.top == 5)
+    }
+
+    @Test func traceDefaults() throws {
+        let options = try parse("trace")
+        #expect(!options.fromLaunch && !options.json && !options.includeSystem)
+        #expect(options.traceDuration.isEmpty && options.top == nil)
+    }
+
+    @Test func parsesTraceReportPath() throws {
+        let options = try parse("trace report /tmp/x.trace --top 3")
+        #expect(options.action == .traceReport)
+        #expect(options.tracePath == "/tmp/x.trace")
+        #expect(options.top == 3)
+        #expect(try parse("trace report --json").tracePath.isEmpty)
+    }
+
+    @Test(arguments: [("10s", "10s"), ("500ms", "500ms"), ("2m", "2m"), ("1h", "1h"), ("15", "15s")])
+    func acceptsTraceDurations(value: String, expected: String) throws {
+        #expect(try Options.traceDuration(value) == expected)
+    }
+
+    @Test(arguments: ["", "s", "0s", "-5s", "1.5s", "10x", "ten", "10 s"])
+    func rejectsTraceDurations(value: String) {
+        #expect(throws: UsageError.self) { try Options.traceDuration(value) }
+    }
+
+    @Test(arguments: [
+        "trace nope", "trace --top 0", "trace --top x", "trace --duration",
+        "build --json", "run --include-system", "log --top 5",
+        "trace report --from-launch", "trace report --duration 5s", "build --from-launch",
+    ])
+    func rejectsInvalidTraceCommandLines(args: String) {
         #expect(throws: UsageError.self) { try parse(args) }
     }
 

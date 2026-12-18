@@ -10,7 +10,7 @@ extension App {
         guard let target else {
             if !FileManager.default.fileExists(atPath: config.path) {
                 echo("\(yellow)No .xcbrc in this directory. Run 'xcb setup' to create one.\(reset)")
-                echo()
+                echo("")
             }
             // Checking devices takes a few seconds, so only when they're the destination
             let checkDevices = options.destinationType == "device"

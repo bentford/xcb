@@ -1,5 +1,9 @@
 import Foundation
 
+/// The command `Shell.runPassingInterrupt` sends SIGINT to. A global, since the signal
+/// handler is a C function and can't capture anything.
+nonisolated(unsafe) private var interruptTarget: pid_t = 0
+
 /// Runs external commands. Commands are resolved on PATH via /usr/bin/env.
 enum Shell {
     /// Locate an executable on PATH (equivalent of `command -v`).
@@ -33,6 +37,34 @@ enum Shell {
         } catch {
             return 127
         }
+        p.waitUntilExit()
+        return p.terminationStatus
+    }
+
+    /// Like `run`, but Ctrl+C is passed to the command instead of stopping xcb, so a command
+    /// that stops cleanly on SIGINT (like `xctrace record`) can finish and xcb carries on.
+    /// `Process` starts the command in its own process group, so the terminal's SIGINT
+    /// only reaches xcb, which sends it on. SIGTERM and SIGHUP (the terminal closing) are
+    /// sent on as SIGINT too, so the command isn't left running without xcb.
+    @discardableResult
+    static func runPassingInterrupt(_ args: [String]) -> Int32 {
+        let p = process(args)
+        let signals = [SIGINT, SIGTERM, SIGHUP]
+        for number in signals {
+            signal(number) { _ in
+                if interruptTarget > 0 { kill(interruptTarget, SIGINT) }
+            }
+        }
+        defer {
+            signals.forEach { signal($0, SIG_DFL) }
+            interruptTarget = 0
+        }
+        do {
+            try p.run()
+        } catch {
+            return 127
+        }
+        interruptTarget = p.processIdentifier
         p.waitUntilExit()
         return p.terminationStatus
     }

@@ -57,9 +57,9 @@ extension App {
             echo("   Categories: \(options.categories.joined(separator: " "))")
         }
         echo("   Level: \(options.logLevel)")
-        echo()
+        echo("")
         echo("\(yellow)Press Ctrl+C to stop\(reset)")
-        echo()
+        echo("")
 
         try Shell.exec(["xcrun", "simctl", "spawn", simulatorID, "log", "stream"] + arguments)
     }

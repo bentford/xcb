@@ -28,7 +28,7 @@ extension App {
     /// Returns a 0-based index into `labels`.
     private func pickFiltered(_ prompt: String, labels: [String], current: Int?, noun: String) throws -> Int {
         if InteractivePicker.isAvailable {
-            echo()
+            echo("")
             do {
                 guard let picked = try InteractivePicker(prompt: prompt, labels: labels, current: current).run() else {
                     echo("\(yellow)No \(noun) selected\(reset)")
@@ -48,7 +48,7 @@ extension App {
         while true {
             echo("\(cyan)\(prompt) [1-\(labels.count) or name]:\(reset) ", terminator: "")
             guard let entered = readChoice() else {
-                echo()
+                echo("")
                 echo("\(red)Invalid selection\(reset)")
                 throw ExitCode(1)
             }
@@ -73,7 +73,7 @@ extension App {
 
     /// Line-mode list of `labels` at `indices`, numbered from 1, with `current` marked.
     private func listChoices(_ indices: [Int], labels: [String], current: [Int], title: String) {
-        echo()
+        echo("")
         echo("\(bold)\(title)\(reset)")
         for index in indices {
             if current.contains(index) {
@@ -82,7 +82,7 @@ extension App {
                 echo("  \(index + 1)) \(labels[index])")
             }
         }
-        echo()
+        echo("")
     }
 
     /// Pick several, like `pickFiltered`. In a terminal, Tab marks items and Enter picks
@@ -91,7 +91,7 @@ extension App {
     /// Returns 0-based indices into `labels`, in list order.
     private func pickFilteredMultiple(_ prompt: String, labels: [String], current: [Int], noun: String) throws -> [Int] {
         if InteractivePicker.isAvailable {
-            echo()
+            echo("")
             do {
                 let picker = InteractivePicker(prompt: prompt, labels: labels, current: nil, marked: Set(current))
                 guard let picked = try picker.runMultiple() else {
@@ -109,7 +109,7 @@ extension App {
         while true {
             echo("\(cyan)\(prompt) [numbers or names, comma-separated]:\(reset) ", terminator: "")
             guard let entered = readChoice() else {
-                echo()
+                echo("")
                 echo("\(red)Invalid selection\(reset)")
                 throw ExitCode(1)
             }
@@ -160,7 +160,7 @@ extension App {
             throw ExitCode(1)
         }
 
-        echo()
+        echo("")
         echo("\(bold)Available workspaces:\(reset)")
         for (index, workspace) in workspaces.enumerated() {
             if workspace == options.workspace {
@@ -169,7 +169,7 @@ extension App {
                 echo("  \(index + 1)) \(workspace)")
             }
         }
-        echo()
+        echo("")
 
         let selected = workspaces[try pick("Pick a workspace", count: workspaces.count)]
         try save("WORKSPACE", selected)
@@ -199,7 +199,7 @@ extension App {
             throw ExitCode(1)
         }
 
-        echo()
+        echo("")
         echo("\(bold)Available schemes:\(reset)")
         for (index, scheme) in schemes.enumerated() {
             if scheme == options.scheme {
@@ -208,7 +208,7 @@ extension App {
                 echo("  \(index + 1)) \(scheme)")
             }
         }
-        echo()
+        echo("")
 
         let selected = schemes[try pick("Pick a scheme", count: schemes.count)]
         try save("SCHEME", selected)
@@ -217,12 +217,12 @@ extension App {
     }
 
     func selectDestination() throws {
-        echo()
+        echo("")
         echo("\(bold)Select build destination:\(reset)")
         let current = " \(green)(current)\(reset)"
         echo("  1) Simulator\(options.destinationType == "simulator" ? current : "")")
         echo("  2) Device\(options.destinationType == "device" ? current : "")")
-        echo()
+        echo("")
 
         // The chained picker saves DESTINATION_TYPE along with its pick, so cancelling it
         // leaves the previous destination in place
@@ -289,13 +289,13 @@ extension App {
     /// Free-text prompt: an os_log subsystem can't be listed, so there's nothing to pick from.
     /// Leaving it blank removes the saved value, so `log` follows the current scheme's bundle ID.
     func selectSubsystem() throws {
-        echo()
+        echo("")
         echo("\(bold)Log subsystem\(reset) (current: \(options.subsystem.or("app's bundle ID")))")
         echo("Leave blank to use the app's bundle ID.")
         echo("\(cyan)Subsystem:\(reset) ", terminator: "")
         // EOF (Ctrl+D, non-interactive stdin) is not a blank answer: leave the saved value alone
         guard let entered = readChoice() else {
-            echo()
+            echo("")
             echo("\(red)No subsystem entered\(reset)")
             throw ExitCode(1)
         }

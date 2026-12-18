@@ -136,7 +136,7 @@ enum ErrorSummary {
         }
 
         guard !summary.isEmpty else { return }
-        echo()
+        echo("")
         echo(rule)
         summary.forEach { echo($0) }
         echo(rule)

@@ -7,7 +7,7 @@ extension App {
         echo("   Workspace: \(options.workspace)")
         showDestination()
         showPackageUpdates()
-        echo()
+        echo("")
 
         if options.dryRun {
             showCommand("xcodebuild clean", targetArguments)
@@ -33,17 +33,17 @@ extension App {
         if options.clean {
             echo("   Clean: yes")
         }
-        echo()
+        echo("")
 
         if options.dryRun {
             if options.clean {
                 showCommand("xcodebuild clean", targetArguments)
-                echo()
+                echo("")
             }
             showCommand("xcodebuild build", (options.quiet ? ["-quiet"] : []) + targetArguments
                 + onlyActiveResourcesArguments + ["2>&1 | xcbeautify"])
             if andRun {
-                echo()
+                echo("")
                 if options.hasMultipleDestinations {
                     showLaunchCommands(afterBuild: true)
                 } else if options.destinationType == "device" {
@@ -76,7 +76,7 @@ extension App {
                 throw ExitCode(1)
             }
             echo("\(green)Clean succeeded\(reset)")
-            echo()
+            echo("")
         }
 
         let logPath = buildLogPath()
@@ -84,10 +84,10 @@ extension App {
 
         if status != 0 {
             ErrorSummary.show(logPath: logPath)
-            echo()
+            echo("")
             if andRun {
                 echo("\(red)❌ Build failed (exit code: \(status))\(reset)")
-                echo()
+                echo("")
                 echo("\(cyan)📁 Build log:\(reset) \(logPath)")
             } else {
                 echo("\(red)Build failed (exit code: \(status))\(reset)")
@@ -126,7 +126,7 @@ extension App {
         echo("🚀 Launching last built app: \(options.scheme)")
         echo("   Workspace: \(options.workspace)")
         showDestination(all: true)
-        echo()
+        echo("")
 
         if options.dryRun {
             if options.hasMultipleDestinations {
@@ -169,7 +169,7 @@ extension App {
         if let built = modificationDate(app.path) {
             echo("\(cyan)📅 Built:\(reset) \(format(built, "yyyy-MM-dd HH:mm:ss"))")
         }
-        echo()
+        echo("")
 
         if let targets {
             try launchAll(app, on: targets.available, unavailable: targets.unavailable)
@@ -262,7 +262,7 @@ extension App {
         echo("🚀 Launching app on device...")
         if let bundleID = app.bundleID {
             Shell.run(["xcrun", "devicectl", "device", "process", "launch", "--device", options.deviceID, bundleID])
-            echo()
+            echo("")
             echo("\(green)✅ App launched: \(bundleID)\(reset)")
         } else {
             echo("\(yellow)⚠ App installed but could not determine bundle ID to launch\(reset)")
@@ -287,7 +287,7 @@ extension App {
         echo("🚀 Launching app...")
         if let bundleID = app.bundleID {
             Shell.run(["xcrun", "simctl", "launch", simulatorID, bundleID])
-            echo()
+            echo("")
             echo("\(green)✅ App launched: \(bundleID)\(reset)")
         } else {
             echo("\(yellow)⚠ App installed but could not determine bundle ID to launch\(reset)")

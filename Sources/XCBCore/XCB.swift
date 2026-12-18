@@ -88,6 +88,12 @@ final class App {
         case .show:
             try show(options.showTarget)
             return
+        case .trace:
+            try trace()
+            return
+        case .traceReport:
+            try traceReport()
+            return
         default:
             break
         }
@@ -141,7 +147,7 @@ final class App {
         case .buildRun: try build(andRun: true)
         case .run: try runLastBuild()
         case .test, .coverage: try test(xcresultPath: xcresultPath)
-        case .select, .setup, .purge, .log, .show: break
+        case .select, .setup, .purge, .log, .show, .trace, .traceReport: break
         }
     }
 
