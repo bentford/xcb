@@ -223,49 +223,4 @@ extension App {
             .filter(isDirectory)
             .sorted()
     }
-
-    func purge() throws {
-        let results = xcresults(in: "/tmp")
-
-        if results.isEmpty {
-            echo("\(green)✓ No .xcresult bundles found in /tmp\(reset)")
-            return
-        }
-
-        echo(rule)
-        echo("\(bold)🗑  PURGE .xcresult bundles from /tmp\(reset)")
-        echo(rule)
-        echo("")
-
-        for result in results {
-            let size = Shell.capture(["du", "-sh", result]).output.split(whereSeparator: \.isWhitespace).first ?? "?"
-            echo("  \(yellow)→\(reset) \(basename(result))  \(cyan)(\(size))\(reset)")
-        }
-
-        echo("")
-        echo("  Found \(bold)\(results.count)\(reset) bundle(s)")
-        echo("")
-
-        if !options.force {
-            echo("\(yellow)Remove all of the above? [y/N]\(reset) ", terminator: "")
-            let confirm = readChoice()
-            if confirm != "y" && confirm != "Y" {
-                echo("\(yellow)Cancelled.\(reset)")
-                return
-            }
-        }
-
-        var removed = 0
-        for result in results {
-            do {
-                try FileManager.default.removeItem(atPath: result)
-                removed += 1
-            } catch {
-                echo("\(red)✗ Failed to remove: \(result)\(reset)")
-            }
-        }
-
-        echo("\(green)✅ Removed \(removed) bundle(s) from /tmp\(reset)")
-        echo(rule)
-    }
 }

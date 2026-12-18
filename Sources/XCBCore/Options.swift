@@ -11,6 +11,11 @@ enum SelectTarget: String {
     case workspace, scheme, destination, simulator, device, subsystem
 }
 
+/// What `purge` removes. Nil (bare `purge`) removes both.
+enum PurgeTarget: String {
+    case coverage, traces
+}
+
 /// Settings from `.xcbrc` (saved via `select` commands) overridden by CLI flags.
 struct Options {
     var workspace = ""
@@ -30,6 +35,7 @@ struct Options {
     var action: Action = .build
     var selectTarget: SelectTarget?
     var showTarget: ShowTarget?
+    var purgeTarget: PurgeTarget?
     var lastResults = false
     var withoutBuilding = false
     var detailed = false
@@ -180,6 +186,11 @@ extension Options {
                             throw UsageError("Error: Unknown show target '\(sub)'")
                         }
                         showTarget = target
+                    case "purge":
+                        guard let target = PurgeTarget(rawValue: sub) else {
+                            throw UsageError("Error: Unknown purge target '\(sub)'")
+                        }
+                        purgeTarget = target
                     case "trace":
                         guard sub == "report" else { throw UsageError("Error: Unknown trace sub-action '\(sub)'") }
                         parsedAction = .traceReport
@@ -342,7 +353,8 @@ extension Options {
                                  then print a summary (stop with Ctrl+C or --duration)
           trace report [file]    Summarize a .trace again (default: the latest one xcb recorded)
 
-          purge                  Remove coverage files from /tmp
+          purge [target]         Remove xcb's files from /tmp. Targets: coverage (.xcresult
+                                 bundles), traces (from trace). Without one, removes both
 
         Options:
           -s, --scheme <name>    Xcode scheme (\(scheme.or("not set, use 'select scheme'")))
@@ -412,6 +424,7 @@ extension Options {
           xcb show                        Show the settings xcb will use
           xcb show simulator              Check the simulator; exits 1 if it can't be used
           xcb purge --force
+          xcb purge traces                Remove only traces
         """
     }
 }

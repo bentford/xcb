@@ -226,6 +226,13 @@ import Testing
         #expect(throws: UsageError.self) { try parse(args) }
     }
 
+    @Test func parsesPurgeTargets() throws {
+        #expect(try parse("purge").purgeTarget == nil)
+        #expect(try parse("purge coverage").purgeTarget == .coverage)
+        #expect(try parse("purge traces --force").purgeTarget == .traces)
+        #expect(throws: UsageError.self) { try parse("purge bogus") }
+    }
+
     @Test func parsesTraceFlags() throws {
         let options = try parse("trace --from-launch --duration 500ms --json --include-system --top 5")
         #expect(options.action == .trace)

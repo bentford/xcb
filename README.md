@@ -257,21 +257,27 @@ By default the report shows only the app's own functions, from the app and the f
 
 By default `trace` attaches to the app, which must already be running on a booted simulator (`xcb build run` or `xcb run` starts it). Start the recording, then do the slow thing in the app. `--from-launch` launches the last built app under the profiler instead, so the recording starts when the app does, and boots the simulator if needed. Without `--duration`, recording goes on until you press Ctrl+C. `--duration` takes `ms`, `s`, `m` or `h`. A bare number means seconds.
 
-Traces are saved in `/tmp/xcb-traces`, named after the scheme. `xcb trace report` summarizes the latest one for the scheme again without recording, or the `.trace` you name, so you can change `--include-system` or `--top` without profiling again. A trace also opens in Instruments: `open /tmp/xcb-traces/<name>.trace`.
+Traces are saved in `/tmp/xcb-traces`, named after the scheme, and `xcb purge traces` removes them. `xcb trace report` summarizes the latest one for the scheme again without recording, or the `.trace` you name, so you can change `--include-system` or `--top` without profiling again. A trace also opens in Instruments: `open /tmp/xcb-traces/<name>.trace`.
 
 With `--json`, stdout holds only the JSON report, and progress lines and `xctrace`'s own output go to stderr, so `xcb trace --json > profile.json` saves just the report.
 
 `trace` only supports simulators for now. Timings on a simulator come from the Mac's CPU, so use them to find what's slow, not to measure how fast it will be on a device. Profile a Debug build to see your functions' names. Release builds can inline small functions, so their time shows up in the function that called them.
 
-### Cleanup Coverage Files
+### Clean Up Temporary Files
 
 ```bash
-# Remove coverage files (.xcresult bundles) from /tmp
+# Remove coverage results (.xcresult bundles) and traces from /tmp
 xcb purge
+
+# Remove only one kind
+xcb purge coverage
+xcb purge traces
 
 # Skip confirmation
 xcb purge --force
 ```
+
+`purge` lists what it found, with sizes, and asks before removing anything. Coverage results are the `.xcresult` bundles that `test coverage` saves in `/tmp`. Traces are the recordings `trace` saves in `/tmp/xcb-traces`.
 
 ### Dry Run
 
@@ -352,7 +358,7 @@ Command-line flags (`-s`, `-w`, `--simulator-id`, etc.) override these defaults 
 | `xcb log` | Stream the app's debug logs from the simulator |
 | `xcb trace` | Profile the running app with Time Profiler and print a summary |
 | `xcb trace report [file]` | Summarize a trace again (default: the latest one for the scheme) |
-| `xcb purge` | Remove coverage files from /tmp |
+| `xcb purge [coverage\|traces]` | Remove coverage results and traces from /tmp, or only one kind |
 
 ### Flags
 

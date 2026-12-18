@@ -12,6 +12,10 @@ All notable changes to xcb are documented here. Versions follow [Semantic Versio
   - `--json` prints the report as JSON, with only the JSON on stdout.
   - Traces are saved in `/tmp/xcb-traces`. `xcb trace report [file]` summarizes the latest trace for the scheme again, or the one named, without recording.
 
+### Changed
+
+- `xcb purge` removes traces from `/tmp/xcb-traces` as well as coverage results from `/tmp`. `xcb purge coverage` and `xcb purge traces` remove only one kind. It lists both kinds and asks once before removing them.
+
 ## [0.3.5]
 
 ### Added
