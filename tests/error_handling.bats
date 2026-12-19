@@ -210,3 +210,9 @@ assert_success() {
         return 1
     fi
 }
+
+@test "purge rejects an unknown target" {
+    run "$XCB" purge bogus
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"Unknown purge target 'bogus'"* ]]
+}

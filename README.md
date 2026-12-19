@@ -33,6 +33,7 @@ xcb --version           # print the installed version
 - **Formatted Output** — Pipes xcodebuild through [xcbeautify](https://github.com/cpisciotta/xcbeautify) for readable build and test output
 - **Simulator Management** — Auto-boots simulators, installs and launches your app
 - **Simulator Logs** — Stream your app's debug logs from the simulator, filtered by subsystem and category
+- **Profiling** — Record the app with Time Profiler and get a short text or JSON summary you can read or hand to an agent
 - **Device Support** — Build and run on physical devices via `devicectl`
 - **Dry Run** — Preview the exact `xcodebuild` commands before executing
 
@@ -225,15 +226,47 @@ xcb log --subsystem com.example.analytics
 
 A category without `*` must match exactly. A category with `*` is matched as a wildcard pattern, where `*` matches any run of characters. Matching is case-sensitive. Quote wildcard categories (`'Auth*'`) so your shell doesn't expand them as file names. xcb escapes quotes and backslashes in the values you pass, so they can't break the log filter.
 
-### Cleanup Coverage Files
+### Profile with Time Profiler
 
 ```bash
-# Remove coverage files (.xcresult bundles) from /tmp
+# Profile the app running on the selected simulator; press Ctrl+C to stop
+xcb trace
+
+# Record for 10 seconds, then print the report
+xcb trace --duration 10s
+
+# Launch the app under the profiler, to include startup
+xcb trace --from-launch --duration 5s
+
+# Summarize the latest trace for the scheme again, without recording
+xcb trace report
+
+# Summarize it with a different view
+xcb trace report --include-system --top 40
+
+# Print the report as JSON, e.g. for an agent or jq
+xcb trace report --json
+```
+
+`trace` records with Instruments' Time Profiler through `xctrace`, then prints a summary of where the app spent its time: CPU time by thread, the heaviest functions, a call tree, and stretches when the main thread was busy long enough to hang. By default it attaches to the app running on the selected simulator; `--from-launch` launches it instead. The report shows only the app's own functions unless you pass `--include-system`.
+
+See [Profiling with Time Profiler](docs/profiling.md) for an example report, what each section means, reading saved traces again, the JSON output, and limits.
+
+### Clean Up Temporary Files
+
+```bash
+# Remove coverage results (.xcresult bundles) and traces from /tmp
 xcb purge
+
+# Remove only one kind
+xcb purge coverage
+xcb purge traces
 
 # Skip confirmation
 xcb purge --force
 ```
+
+`purge` lists what it found, with sizes, and asks before removing anything. Coverage results are the `.xcresult` bundles that `test coverage` saves in `/tmp`. Traces are the recordings `trace` saves in `/tmp/xcb-traces`.
 
 ### Dry Run
 
@@ -312,7 +345,9 @@ Command-line flags (`-s`, `-w`, `--simulator-id`, etc.) override these defaults 
 | `xcb test` | Run tests |
 | `xcb test coverage` | Run tests with coverage report |
 | `xcb log` | Stream the app's debug logs from the simulator |
-| `xcb purge` | Remove coverage files from /tmp |
+| `xcb trace` | Profile the running app with Time Profiler and print a summary |
+| `xcb trace report [file]` | Summarize a trace again (default: the latest one for the scheme) |
+| `xcb purge [coverage\|traces]` | Remove coverage results and traces from /tmp, or only one kind |
 
 ### Flags
 
@@ -326,6 +361,11 @@ Command-line flags (`-s`, `-w`, `--simulator-id`, etc.) override these defaults 
 | `--subsystem` | Log subsystem (defaults to the app's bundle ID) |
 | `-c`, `--category` | Log category, repeatable; `*` wildcards allowed |
 | `--level` | Log level: `default`, `info`, or `debug` (default: `debug`) |
+| `--from-launch` | Launch the app under the profiler instead of attaching to it (`trace`) |
+| `--duration` | Stop recording after this long, e.g. `500ms`, `10s`, `2m` (`trace`) |
+| `--json` | Print the report as JSON (`trace`, `trace report`) |
+| `--include-system` | Show system functions in the report, not just the app's (`trace`, `trace report`) |
+| `--top` | How many of the heaviest functions to list (`trace`, `trace report`; default: 20) |
 | `--only-testing` | Run only these tests (`Target[/Class[/method]]`), repeatable (formerly `--only`) |
 | `--skip-testing` | Run all tests except these (`Target[/Class[/method]]`), repeatable |
 | `--detailed` | Show file-level coverage breakdown |

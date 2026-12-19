@@ -52,10 +52,13 @@ Sources/XCBCore/             all the logic
   App+Build.swift            clean, build, build run, run
   App+Destinations.swift     several simulators or devices: checks and parallel launch
   AppLocator.swift           finding the built .app in DerivedData (fast path)
-  App+Test.swift             test, test coverage, purge
+  App+Test.swift             test, test coverage
   App+Select.swift           select and setup (interactive pickers)
   App+Show.swift             show (the settings xcb will use, and whether they work)
   App+Log.swift              log (simulator log streaming)
+  App+Trace.swift            trace, trace report (recording with xctrace)
+  App+Purge.swift            purge (coverage results and traces in /tmp)
+  TimeProfile.swift          Time Profiler export parsing, summary and report formatting
   Parsers.swift              xcodebuild / simctl / devicectl output parsing
   Coverage.swift             xccov report decoding and formatting
   ConfigFile.swift           .xcbrc reading and writing
